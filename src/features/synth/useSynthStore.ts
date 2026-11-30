@@ -12,7 +12,7 @@ type SynthStore = {
 };
 
 export const useSynthStore = create<SynthStore>()((set) => ({
-  params: { volume: 0.8, attack: 0.2, decay: 0.75, release: 0.5, brightness: 0.5 },
+  params: { volume: 0.8, attack: 0.2, decay: 0.75, release: 0.5, brightness: 0.5, drums: 0.8 },
   setParam: (param, value) => {
     set((state) => ({ params: { ...state.params, [param]: value } }));
     invoke("set_synth_param", { param, value }).catch((error: unknown) =>

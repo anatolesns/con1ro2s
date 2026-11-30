@@ -1,4 +1,4 @@
-import type { ControlSource, ControlTarget, Mapping } from "@src/features/app/appState";
+import type { ControlSource, ControlTarget, DrumSound, Mapping } from "@src/features/app/appState";
 import { noteName } from "@src/features/keyboard/keyLayout";
 import type { MidiEvent } from "@src/features/midi/midiEvent";
 import { SYNTH_PARAM_LABELS, SYNTH_PARAMS } from "@src/features/synth/synthParams";
@@ -58,18 +58,67 @@ export function assignSource(mappings: Mapping[], id: string, source: ControlSou
 
 export const NO_TARGET = "none";
 
-export const TARGET_OPTIONS: { value: string; label: string; target: ControlTarget | null }[] = [
-  { value: NO_TARGET, label: "Jouer normalement", target: null },
-  ...SYNTH_PARAMS.map((param) => ({
-    value: `param:${param}`,
-    label: SYNTH_PARAM_LABELS[param],
-    target: { kind: "param" as const, param },
-  })),
-  { value: "sustain", label: "Sustain (maintenu)", target: { kind: "sustain" } },
-  { value: "allNotesOff", label: "Couper toutes les notes", target: { kind: "allNotesOff" } },
+export const DRUM_SOUND_LABELS: Record<DrumSound, string> = {
+  kick: "Grosse caisse",
+  kick808: "Grosse caisse 808",
+  snare: "Caisse claire",
+  clap: "Clap",
+  rimshot: "Rimshot",
+  closedHat: "Charleston fermé",
+  openHat: "Charleston ouvert",
+  crash: "Crash",
+  ride: "Ride",
+  lowTom: "Tom basse",
+  midTom: "Tom medium",
+  highTom: "Tom aigu",
+  cowbell: "Cloche",
+  clave: "Claves",
+  shaker: "Shaker",
+  tambourine: "Tambourin",
+};
+
+export type TargetOption = { value: string; label: string; target: ControlTarget | null };
+
+export const TARGET_GROUPS: { label: string; options: TargetOption[] }[] = [
+  {
+    label: "Notes",
+    options: [{ value: NO_TARGET, label: "Jouer normalement", target: null }],
+  },
+  {
+    label: "Batterie",
+    options: (Object.keys(DRUM_SOUND_LABELS) as DrumSound[]).map((sound) => ({
+      value: `drum:${sound}`,
+      label: DRUM_SOUND_LABELS[sound],
+      target: { kind: "drum", sound },
+    })),
+  },
+  {
+    label: "Synthé",
+    options: SYNTH_PARAMS.map((param) => ({
+      value: `param:${param}`,
+      label: SYNTH_PARAM_LABELS[param],
+      target: { kind: "param", param },
+    })),
+  },
+  {
+    label: "Actions",
+    options: [
+      { value: "sustain", label: "Sustain (maintenu)", target: { kind: "sustain" } },
+      { value: "allNotesOff", label: "Couper toutes les notes", target: { kind: "allNotesOff" } },
+    ],
+  },
 ];
+
+export const TARGET_OPTIONS = TARGET_GROUPS.flatMap((group) => group.options);
 
 export function targetValue(target: ControlTarget | null) {
   if (!target) return NO_TARGET;
-  return target.kind === "param" ? `param:${target.param}` : target.kind;
+  switch (target.kind) {
+    case "param":
+      return `param:${target.param}`;
+    case "drum":
+      return `drum:${target.sound}`;
+    default:
+      return target.kind;
+  }
 }

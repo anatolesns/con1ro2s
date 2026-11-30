@@ -1,5 +1,6 @@
 mod audio;
 mod commands;
+mod drums;
 mod mapping;
 mod midi_event;
 mod midi_input;

@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@src/components/ui/tabs";
 import { AudioErrorBanner } from "@src/features/audio/AudioErrorBanner";
 import { ControlsPanel } from "@src/features/controls/ControlsPanel";
+import { PadsPanel } from "@src/features/controls/PadsPanel";
 import { KeyboardSettingsBar } from "@src/features/keyboard/KeyboardSettingsBar";
 import { PianoKeyboard } from "@src/features/keyboard/PianoKeyboard";
 import { MidiInputPicker } from "@src/features/midi/MidiInputPicker";
@@ -30,11 +31,15 @@ export function Workspace({ connectedInput, audioError }: WorkspaceProps) {
         <KeyboardSettingsBar />
         <PianoKeyboard />
       </section>
-      <Tabs defaultValue="controls">
+      <Tabs defaultValue="pads">
         <TabsList>
+          <TabsTrigger value="pads">Pads</TabsTrigger>
           <TabsTrigger value="controls">Contrôles</TabsTrigger>
           <TabsTrigger value="synth">Synthé</TabsTrigger>
         </TabsList>
+        <TabsContent value="pads">
+          <PadsPanel />
+        </TabsContent>
         <TabsContent value="controls">
           <ControlsPanel />
         </TabsContent>

@@ -26,6 +26,7 @@ export const SYNTH_PARAM_LABELS: Record<SynthParam, string> = {
   decay: "Déclin",
   release: "Relâchement",
   brightness: "Brillance",
+  drums: "Volume batterie",
 };
 
 export const SYNTH_PARAMS = Object.keys(SYNTH_PARAM_LABELS) as SynthParam[];

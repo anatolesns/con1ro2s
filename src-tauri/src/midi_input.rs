@@ -79,6 +79,9 @@ fn handle_message(app: &AppHandle, audio: &AudioHandle, settings: &SettingsStore
                 },
             );
         }
+        Some(MappedAction::Drum(sound, velocity)) => {
+            audio.send(SynthMessage::Drum(sound, velocity))
+        }
         Some(MappedAction::AllNotesOff) => audio.send(SynthMessage::AllNotesOff),
         Some(MappedAction::Nothing) => {}
     }

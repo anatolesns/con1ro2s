@@ -1,4 +1,5 @@
 use crate::{
+    drums::DrumSound,
     mapping::{ControlSource, ControlTarget, Mapping},
     synth_params::SynthParam,
 };
@@ -7,8 +8,23 @@ use crate::{
 const MAIN_CHANNEL: u8 = 0;
 const PAD_CHANNEL: u8 = 9;
 /// Drum layout: notes of the top row, then of the bottom row, left to right.
-const PAD_NOTES: [u8; 16] = [
-    40, 41, 42, 43, 48, 49, 50, 51, 36, 37, 38, 39, 44, 45, 46, 47,
+const PADS: [(u8, DrumSound); 16] = [
+    (40, DrumSound::ClosedHat),
+    (41, DrumSound::OpenHat),
+    (42, DrumSound::Crash),
+    (43, DrumSound::Ride),
+    (48, DrumSound::LowTom),
+    (49, DrumSound::MidTom),
+    (50, DrumSound::HighTom),
+    (51, DrumSound::Tambourine),
+    (36, DrumSound::Kick),
+    (37, DrumSound::Snare),
+    (38, DrumSound::Clap),
+    (39, DrumSound::Rimshot),
+    (44, DrumSound::Kick808),
+    (45, DrumSound::Cowbell),
+    (46, DrumSound::Clave),
+    (47, DrumSound::Shaker),
 ];
 const BUTTONS: [(u8, &str); 6] = [
     (104, "Scène ▲"),
@@ -31,7 +47,7 @@ pub fn launchkey_mini() -> Vec<Mapping> {
         param(SynthParam::Decay),
         param(SynthParam::Release),
         param(SynthParam::Brightness),
-        None,
+        param(SynthParam::Drums),
         None,
         None,
     ];
@@ -47,15 +63,18 @@ pub fn launchkey_mini() -> Vec<Mapping> {
             }),
             target,
         });
-    let pads = PAD_NOTES.iter().enumerate().map(|(index, &note)| Mapping {
-        id: format!("pad-{}", index + 1),
-        label: format!("Pad {}", index + 1),
-        source: Some(ControlSource::Note {
-            channel: PAD_CHANNEL,
-            note,
-        }),
-        target: None,
-    });
+    let pads = PADS
+        .iter()
+        .enumerate()
+        .map(|(index, &(note, sound))| Mapping {
+            id: format!("pad-{}", index + 1),
+            label: format!("Pad {}", index + 1),
+            source: Some(ControlSource::Note {
+                channel: PAD_CHANNEL,
+                note,
+            }),
+            target: Some(ControlTarget::Drum { sound }),
+        });
     let buttons = BUTTONS.iter().map(|&(controller, label)| Mapping {
         id: format!("button-{controller}"),
         label: label.to_owned(),

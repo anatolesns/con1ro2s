@@ -2,19 +2,8 @@ import { Trash2Icon } from "lucide-react";
 import type { Mapping } from "@src/features/app/appState";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@src/components/ui/select";
-import {
-  describeSource,
-  sourceKey,
-  TARGET_OPTIONS,
-  targetValue,
-} from "@src/features/controls/controls";
+import { describeSource, sourceKey } from "@src/features/controls/controls";
+import { TargetSelect } from "@src/features/controls/TargetSelect";
 import { useControlStore } from "@src/features/controls/useControlStore";
 
 export function ControlRow({ mapping }: { mapping: Mapping }) {
@@ -54,25 +43,10 @@ export function ControlRow({ mapping }: { mapping: Mapping }) {
         </div>
       </td>
       <td className="py-1.5 pr-3">
-        <Select
-          value={targetValue(mapping.target)}
-          onValueChange={(selected) =>
-            updateMapping(mapping.id, {
-              target: TARGET_OPTIONS.find((option) => option.value === selected)?.target ?? null,
-            })
-          }
-        >
-          <SelectTrigger className="h-8 w-full" aria-label="Action">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {TARGET_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <TargetSelect
+          target={mapping.target}
+          onChange={(target) => updateMapping(mapping.id, { target })}
+        />
       </td>
       <td className="py-1.5 pr-3">
         <Button

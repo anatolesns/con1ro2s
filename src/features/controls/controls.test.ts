@@ -69,6 +69,12 @@ describe("controls", () => {
     expect(describeSource(null)).toBe("—");
   });
 
+  it("offers every drum sound as a target", () => {
+    const drums = TARGET_OPTIONS.filter((option) => option.target?.kind === "drum");
+    expect(drums).toHaveLength(16);
+    expect(targetValue({ kind: "drum", sound: "snare" })).toBe("drum:snare");
+  });
+
   it("round-trips targets through select values", () => {
     for (const option of TARGET_OPTIONS) {
       expect(targetValue(option.target)).toBe(option.value);

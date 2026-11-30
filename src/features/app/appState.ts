@@ -1,6 +1,24 @@
 // Mirrors the serde types of src-tauri/src (settings.rs, mapping.rs, synth_params.rs).
 
-export type SynthParam = "volume" | "attack" | "decay" | "release" | "brightness";
+export type SynthParam = "volume" | "attack" | "decay" | "release" | "brightness" | "drums";
+
+export type DrumSound =
+  | "kick"
+  | "kick808"
+  | "snare"
+  | "clap"
+  | "rimshot"
+  | "closedHat"
+  | "openHat"
+  | "crash"
+  | "ride"
+  | "lowTom"
+  | "midTom"
+  | "highTom"
+  | "cowbell"
+  | "clave"
+  | "shaker"
+  | "tambourine";
 
 /** Every value is normalized to 0..1. */
 export type SynthParams = Record<SynthParam, number>;
@@ -16,7 +34,10 @@ export type ControlSource =
   | { kind: "note"; channel: number; note: number };
 
 export type ControlTarget =
-  { kind: "param"; param: SynthParam } | { kind: "sustain" } | { kind: "allNotesOff" };
+  | { kind: "param"; param: SynthParam }
+  | { kind: "drum"; sound: DrumSound }
+  | { kind: "sustain" }
+  | { kind: "allNotesOff" };
 
 export type Mapping = {
   id: string;

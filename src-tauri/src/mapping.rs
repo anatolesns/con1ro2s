@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{midi_event::MidiEvent, synth_params::SynthParam};
+use crate::{drums::DrumSound, midi_event::MidiEvent, synth_params::SynthParam};
 
 /// A physical control, identified by the message it sends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +20,9 @@ pub enum ControlTarget {
     Param {
         param: SynthParam,
     },
+    Drum {
+        sound: DrumSound,
+    },
     /// Momentary, like a sustain pedal.
     Sustain,
     AllNotesOff,
@@ -37,6 +40,7 @@ pub struct Mapping {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MappedAction {
     SetParam(SynthParam, f32),
+    Drum(DrumSound, u8),
     Sustain(bool),
     AllNotesOff,
     /// Mapped control whose message has no effect (e.g. a pad release on a trigger).
@@ -86,9 +90,10 @@ pub fn map_event(mappings: &[Mapping], event: MidiEvent) -> Option<MappedAction>
             ControlTarget::Param { param } => {
                 MappedAction::SetParam(param, f32::from(value) / 127.0)
             }
+            ControlTarget::Drum { sound } if pressed => MappedAction::Drum(sound, value.max(1)),
             ControlTarget::Sustain => MappedAction::Sustain(pressed),
             ControlTarget::AllNotesOff if pressed => MappedAction::AllNotesOff,
-            ControlTarget::AllNotesOff => MappedAction::Nothing,
+            ControlTarget::AllNotesOff | ControlTarget::Drum { .. } => MappedAction::Nothing,
         })
     })
 }
@@ -183,6 +188,30 @@ mod tests {
             note: 36,
         };
         assert_eq!(map_event(&mappings, press), Some(MappedAction::AllNotesOff));
+        assert_eq!(map_event(&mappings, release), Some(MappedAction::Nothing));
+    }
+
+    #[test]
+    fn pad_hits_a_drum_with_its_velocity() {
+        let mappings = [mapping(
+            PAD,
+            Some(ControlTarget::Drum {
+                sound: DrumSound::Snare,
+            }),
+        )];
+        let press = MidiEvent::NoteOn {
+            channel: 9,
+            note: 36,
+            velocity: 87,
+        };
+        let release = MidiEvent::NoteOff {
+            channel: 9,
+            note: 36,
+        };
+        assert_eq!(
+            map_event(&mappings, press),
+            Some(MappedAction::Drum(DrumSound::Snare, 87))
+        );
         assert_eq!(map_event(&mappings, release), Some(MappedAction::Nothing));
     }
 

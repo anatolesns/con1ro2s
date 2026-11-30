@@ -1,6 +1,7 @@
 use std::f32::consts::TAU;
 
 use crate::{
+    drums::{DrumKit, DrumSound},
     midi_event::MidiEvent,
     synth_params::{SynthParam, SynthParams, param_seconds},
 };
@@ -15,6 +16,7 @@ const MASTER_GAIN: f32 = 0.25;
 pub enum SynthMessage {
     Midi(MidiEvent),
     Param(SynthParam, f32),
+    Drum(DrumSound, u8),
     AllNotesOff,
 }
 
@@ -63,6 +65,7 @@ pub struct Synth {
     sustain: bool,
     bend_ratio: f32,
     params: SynthParams,
+    drums: DrumKit,
     attack_step: f32,
     decay_factor: f32,
     release_factor: f32,
@@ -81,6 +84,7 @@ impl Synth {
             sustain: false,
             bend_ratio: 1.0,
             params,
+            drums: DrumKit::new(sample_rate),
             attack_step: 0.0,
             decay_factor: 0.0,
             release_factor: 0.0,
@@ -102,7 +106,9 @@ impl Synth {
                 self.params.set(param, value);
                 self.update_envelope();
             }
+            SynthMessage::Drum(sound, velocity) => self.drums.trigger(sound, velocity),
             SynthMessage::AllNotesOff => {
+                self.drums.stop_all();
                 self.sustain = false;
                 for voice in self
                     .voices
@@ -226,6 +232,7 @@ impl Synth {
                 voice.phase = (voice.phase + increment).fract();
             }
         }
+        self.drums.render_add(output, self.params.drums);
         let gain = MASTER_GAIN * self.params.volume;
         for sample in output.iter_mut() {
             *sample = (*sample * gain).tanh();

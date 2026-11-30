@@ -8,6 +8,7 @@ pub enum SynthParam {
     Decay,
     Release,
     Brightness,
+    Drums,
 }
 
 /// Every value is normalized to 0..=1, the synth maps it to its real range.
@@ -19,6 +20,7 @@ pub struct SynthParams {
     pub decay: f32,
     pub release: f32,
     pub brightness: f32,
+    pub drums: f32,
 }
 
 impl Default for SynthParams {
@@ -29,6 +31,7 @@ impl Default for SynthParams {
             decay: 0.75,
             release: 0.5,
             brightness: 0.5,
+            drums: 0.8,
         }
     }
 }
@@ -42,6 +45,7 @@ impl SynthParams {
             SynthParam::Decay => self.decay = value,
             SynthParam::Release => self.release = value,
             SynthParam::Brightness => self.brightness = value,
+            SynthParam::Drums => self.drums = value,
         }
     }
 }
@@ -53,7 +57,7 @@ pub fn param_seconds(param: SynthParam, value: f32) -> f32 {
         SynthParam::Attack => (0.001, 2.0),
         SynthParam::Decay => (0.2, 10.0),
         SynthParam::Release => (0.02, 4.0),
-        SynthParam::Volume | SynthParam::Brightness => return value,
+        SynthParam::Volume | SynthParam::Brightness | SynthParam::Drums => return value,
     };
     min * (max / min).powf(value)
 }
