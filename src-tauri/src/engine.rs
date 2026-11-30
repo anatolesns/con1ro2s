@@ -20,7 +20,9 @@ fn dispatch(synth: &mut Synth, feedback: &Sender<SequencerEvent>, event: Sequenc
             synth.handle(SynthMessage::Drum(sound, velocity))
         }
         SequencerEvent::Click { accent } => synth.click(accent),
-        SequencerEvent::Position { .. } | SequencerEvent::Recorded { .. } => {
+        SequencerEvent::Position { .. }
+        | SequencerEvent::Recorded { .. }
+        | SequencerEvent::State { .. } => {
             let _ = feedback.try_send(event);
         }
     }
@@ -113,7 +115,10 @@ mod tests {
         let mut buffer = vec![0.0; 11_000];
         engine.render(&mut buffer);
         assert!(buffer.iter().any(|&sample| sample.abs() > 0.01));
-        let positions: Vec<_> = feedback.try_iter().collect();
+        let positions: Vec<_> = feedback
+            .try_iter()
+            .filter(|event| matches!(event, SequencerEvent::Position { .. }))
+            .collect();
         assert_eq!(
             positions,
             vec![

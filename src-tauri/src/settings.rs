@@ -8,14 +8,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     mapping::Mapping,
-    presets::{apply_default_drums, launchkey_mini},
+    presets::{fill_free_controls, launchkey_mini},
     sequencer::SequencerSettings,
     synth_params::SynthParams,
 };
 
 /// Bumped when new defaults must be merged into older settings files.
-/// 1: pads play drums.
-const SETTINGS_VERSION: u32 = 1;
+/// 1: pads play drums. 2: buttons and knobs drive the sequencer.
+const SETTINGS_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -65,8 +65,8 @@ impl Default for Settings {
 
 impl Settings {
     fn upgrade(mut self) -> Self {
-        if self.version < 1 {
-            apply_default_drums(&mut self.mappings, false);
+        if self.version < SETTINGS_VERSION {
+            fill_free_controls(&mut self.mappings);
         }
         self.version = SETTINGS_VERSION;
         self

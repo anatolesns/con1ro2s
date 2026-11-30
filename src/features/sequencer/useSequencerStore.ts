@@ -108,13 +108,28 @@ export const useSequencerStore = create<SequencerStore>()((set, get) => {
       );
     },
     receive: (event) => {
-      if (event.type === "position") {
-        const { followPlayhead, page } = get();
-        const followedPage = followPlayhead && event.step !== null ? barOf(event.step) : page;
-        set({ position: event.step, page: followedPage });
-        return;
+      switch (event.type) {
+        case "position": {
+          const { followPlayhead, page } = get();
+          const followedPage = followPlayhead && event.step !== null ? barOf(event.step) : page;
+          set({ position: event.step, page: followedPage });
+          return;
+        }
+        case "recorded":
+          set((state) => applyCommand(state, { ...event, type: "setStep" }));
+          return;
+        case "state": {
+          const { playing, recording, metronome, bpm, swing } = event;
+          set((state) => ({
+            playing,
+            recording,
+            metronome,
+            bpm,
+            swing,
+            position: playing ? state.position : null,
+          }));
+        }
       }
-      set((state) => applyCommand(state, { ...event, type: "setStep" }));
     },
   };
 });

@@ -8,6 +8,7 @@ use crate::{
     audio::AudioHandle,
     mapping::{MappedAction, map_event},
     midi_event::{MidiEvent, parse_midi_message},
+    sequencer::{SequencerCommand, TapTempo},
     settings::SettingsStore,
     synth::SynthMessage,
     synth_params::SynthParam,
@@ -45,7 +46,15 @@ pub fn list_midi_inputs() -> Result<Vec<String>, String> {
 }
 
 /// Runs on the MIDI thread: mapped controls drive the synth settings, the rest is played.
-fn handle_message(app: &AppHandle, audio: &AudioHandle, settings: &SettingsStore, bytes: &[u8]) {
+/// `stamp` is the message time in microseconds.
+fn handle_message(
+    app: &AppHandle,
+    audio: &AudioHandle,
+    settings: &SettingsStore,
+    taps: &mut TapTempo,
+    stamp: u64,
+    bytes: &[u8],
+) {
     let Some(event) = parse_midi_message(bytes) else {
         return;
     };
@@ -83,13 +92,19 @@ fn handle_message(app: &AppHandle, audio: &AudioHandle, settings: &SettingsStore
             audio.send(SynthMessage::Drum(sound, velocity))
         }
         Some(MappedAction::AllNotesOff) => audio.send(SynthMessage::AllNotesOff),
+        Some(MappedAction::Sequencer(command)) => audio.send(SynthMessage::Sequencer(command)),
+        Some(MappedAction::TapTempo) => {
+            if let Some(bpm) = taps.tap(stamp as f64 / 1_000_000.0) {
+                audio.send(SynthMessage::Sequencer(SequencerCommand::SetTempo { bpm }));
+            }
+        }
         Some(MappedAction::Nothing) => {}
     }
 }
 
 struct OpenInput {
     name: String,
-    _connection: MidiInputConnection<()>,
+    _connection: MidiInputConnection<TapTempo>,
 }
 
 #[derive(Default)]
@@ -128,8 +143,10 @@ impl MidiConnection {
             .connect(
                 &port,
                 "input",
-                move |_, bytes, _| handle_message(&app, &audio, &settings, bytes),
-                (),
+                move |stamp, bytes, taps| {
+                    handle_message(&app, &audio, &settings, taps, stamp, bytes)
+                },
+                TapTempo::default(),
             )
             .map_err(|error| error.to_string())?;
         *current = Some(OpenInput {

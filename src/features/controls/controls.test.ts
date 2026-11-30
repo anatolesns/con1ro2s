@@ -75,6 +75,18 @@ describe("controls", () => {
     expect(targetValue({ kind: "drum", sound: "snare" })).toBe("drum:snare");
   });
 
+  it("offers the sequencer actions as targets", () => {
+    const sequencer = TARGET_OPTIONS.filter((option) => option.target?.kind === "sequencer");
+    expect(sequencer.map((option) => option.value)).toEqual([
+      "sequencer:playStop",
+      "sequencer:record",
+      "sequencer:metronome",
+      "sequencer:tapTempo",
+      "sequencer:tempo",
+      "sequencer:swing",
+    ]);
+  });
+
   it("round-trips targets through select values", () => {
     for (const option of TARGET_OPTIONS) {
       expect(targetValue(option.target)).toBe(option.value);

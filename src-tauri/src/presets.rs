@@ -1,6 +1,6 @@
 use crate::{
     drums::DrumSound,
-    mapping::{ControlSource, ControlTarget, Mapping},
+    mapping::{ControlSource, ControlTarget, Mapping, SequencerAction},
     synth_params::SynthParam,
 };
 
@@ -39,6 +39,25 @@ fn param(param: SynthParam) -> Option<ControlTarget> {
     Some(ControlTarget::Param { param })
 }
 
+fn sequencer(action: SequencerAction) -> Option<ControlTarget> {
+    Some(ControlTarget::Sequencer { action })
+}
+
+/// Gives controls with no action the action they have in the preset, keeping the user's
+/// choices. Used to bring new defaults to older settings.
+pub fn fill_free_controls(mappings: &mut [Mapping]) {
+    let preset = launchkey_mini();
+    for mapping in mappings
+        .iter_mut()
+        .filter(|mapping| mapping.target.is_none())
+    {
+        mapping.target = preset
+            .iter()
+            .find(|default| mapping.source.is_some() && default.source == mapping.source)
+            .and_then(|default| default.target);
+    }
+}
+
 /// Default controls of a Novation Launchkey Mini (MK1/MK2), read from the device itself.
 pub fn launchkey_mini() -> Vec<Mapping> {
     let knob_targets = [
@@ -48,8 +67,8 @@ pub fn launchkey_mini() -> Vec<Mapping> {
         param(SynthParam::Release),
         param(SynthParam::Brightness),
         param(SynthParam::Drums),
-        None,
-        None,
+        sequencer(SequencerAction::Tempo),
+        sequencer(SequencerAction::Swing),
     ];
     let knobs = (21..)
         .zip(knob_targets)
@@ -83,6 +102,10 @@ pub fn launchkey_mini() -> Vec<Mapping> {
             controller,
         }),
         target: match controller {
+            104 => sequencer(SequencerAction::PlayStop),
+            105 => sequencer(SequencerAction::Record),
+            106 => sequencer(SequencerAction::Metronome),
+            107 => sequencer(SequencerAction::TapTempo),
             108 => Some(ControlTarget::Sustain),
             109 => Some(ControlTarget::AllNotesOff),
             _ => None,
@@ -154,6 +177,30 @@ mod tests {
                 sound: DrumSound::Snare
             })
         );
+    }
+
+    #[test]
+    fn fills_free_controls_from_the_preset() {
+        let knob_7 = Some(ControlSource::ControlChange {
+            channel: MAIN_CHANNEL,
+            controller: 27,
+        });
+        let custom = Some(ControlTarget::AllNotesOff);
+        let mut mappings = vec![
+            Mapping {
+                id: "a".into(),
+                label: "Mon potard".into(),
+                source: knob_7,
+                target: None,
+            },
+            pad(36, custom),
+            pad(60, None),
+        ];
+        fill_free_controls(&mut mappings);
+        assert_eq!(mappings[0].target, sequencer(SequencerAction::Tempo));
+        assert_eq!(mappings[0].label, "Mon potard");
+        assert_eq!(mappings[1].target, custom);
+        assert_eq!(mappings[2].target, None);
     }
 
     #[test]

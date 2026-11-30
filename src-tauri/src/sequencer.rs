@@ -11,6 +11,9 @@ pub const MAX_BPM: f32 = 240.0;
 /// Share of a pair of 16ths given to the first one: 0.5 is straight, 0.75 is a hard shuffle.
 pub const MIN_SWING: f32 = 0.5;
 pub const MAX_SWING: f32 = 0.75;
+/// Taps further apart than this start a new measure.
+const TAP_TIMEOUT_SECONDS: f64 = 2.0;
+const TAPS_AVERAGED: usize = 5;
 const DEFAULT_VELOCITY: u8 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -22,6 +25,10 @@ const DEFAULT_VELOCITY: u8 = 100;
 pub enum SequencerCommand {
     Play,
     Stop,
+    /// From hardware controls, which do not know the current state.
+    TogglePlay,
+    ToggleRecording,
+    ToggleMetronome,
     SetRecording {
         enabled: bool,
     },
@@ -55,9 +62,28 @@ impl SequencerCommand {
     pub fn changes_pattern(&self) -> bool {
         !matches!(
             self,
-            SequencerCommand::Play | SequencerCommand::SetRecording { .. }
+            SequencerCommand::Play
+                | SequencerCommand::SetRecording { .. }
+                | SequencerCommand::TogglePlay
+                | SequencerCommand::ToggleRecording
         )
     }
+
+    /// Commands after which the UI must learn the transport and tempo state.
+    fn changes_state(&self) -> bool {
+        !matches!(
+            self,
+            SequencerCommand::SetStep { .. }
+                | SequencerCommand::SetLength { .. }
+                | SequencerCommand::SetMuted { .. }
+                | SequencerCommand::Clear
+        )
+    }
+}
+
+/// Maps a 0..127 knob value to `min..=max`.
+pub fn knob_to_range(value: u8, min: f32, max: f32) -> f32 {
+    min + f32::from(value) / 127.0 * (max - min)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -82,6 +108,14 @@ pub enum SequencerEvent {
         sound: DrumSound,
         step: u8,
         velocity: u8,
+    },
+    /// Sent after transport or tempo changes, whoever made them.
+    State {
+        playing: bool,
+        recording: bool,
+        metronome: bool,
+        bpm: f32,
+        swing: f32,
     },
 }
 
@@ -195,10 +229,42 @@ impl SequencerSettings {
                     track.steps.fill(0);
                 }
             }
+            // The audio thread owns these and reports them with `SequencerEvent::State`.
             SequencerCommand::Play
             | SequencerCommand::Stop
-            | SequencerCommand::SetRecording { .. } => {}
+            | SequencerCommand::SetRecording { .. }
+            | SequencerCommand::TogglePlay
+            | SequencerCommand::ToggleRecording
+            | SequencerCommand::ToggleMetronome => {}
         }
+    }
+}
+
+/// Tempo from taps on a hardware control, timestamps in seconds.
+#[derive(Default)]
+pub struct TapTempo {
+    taps: Vec<f64>,
+}
+
+impl TapTempo {
+    pub fn tap(&mut self, at: f64) -> Option<f32> {
+        if self
+            .taps
+            .last()
+            .is_some_and(|&last| at - last > TAP_TIMEOUT_SECONDS || at < last)
+        {
+            self.taps.clear();
+        }
+        self.taps.push(at);
+        if self.taps.len() > TAPS_AVERAGED {
+            self.taps.remove(0);
+        }
+        let (first, last) = (self.taps.first()?, self.taps.last()?);
+        if self.taps.len() < 2 || last <= first {
+            return None;
+        }
+        let interval = (last - first) / (self.taps.len() - 1) as f64;
+        Some(((60.0 / interval) as f32).round().clamp(MIN_BPM, MAX_BPM))
     }
 }
 
@@ -268,7 +334,17 @@ impl Sequencer {
         match command {
             SequencerCommand::Play => self.start(),
             SequencerCommand::Stop => self.stop(emit),
+            SequencerCommand::TogglePlay if self.playing => self.stop(emit),
+            SequencerCommand::TogglePlay => self.start(),
             SequencerCommand::SetRecording { enabled } => self.recording = enabled,
+            SequencerCommand::ToggleRecording => {
+                self.recording = !self.recording;
+                // Arming while stopped starts playback, like on a drum machine.
+                if self.recording && !self.playing {
+                    self.start();
+                }
+            }
+            SequencerCommand::ToggleMetronome => self.metronome = !self.metronome,
             SequencerCommand::SetStep {
                 sound,
                 step,
@@ -284,6 +360,15 @@ impl Sequencer {
             SequencerCommand::SetMetronome { enabled } => self.metronome = enabled,
             SequencerCommand::SetMuted { sound, muted } => self.muted[sound.index()] = muted,
             SequencerCommand::Clear => self.steps = [[0; MAX_STEPS]; TRACKS],
+        }
+        if command.changes_state() {
+            emit(SequencerEvent::State {
+                playing: self.playing,
+                recording: self.recording,
+                metronome: self.metronome,
+                bpm: self.bpm,
+                swing: self.swing,
+            });
         }
     }
 
@@ -560,12 +645,88 @@ mod tests {
         );
         let mut events = Vec::new();
         sequencer.apply(SequencerCommand::Stop, &mut |event| events.push(event));
-        assert_eq!(events, vec![SequencerEvent::Position { step: None }]);
+        assert_eq!(events[0], SequencerEvent::Position { step: None });
         sequencer.apply(SequencerCommand::Play, &mut |_| {});
         run(&mut sequencer, 10, 10);
         let mut recorded = Vec::new();
         sequencer.record(DrumSound::Kick, 100, &mut |event| recorded.push(event));
         assert!(recorded.is_empty());
+    }
+
+    fn state(sequencer: &mut Sequencer, command: SequencerCommand) -> SequencerEvent {
+        let mut events = Vec::new();
+        sequencer.apply(command, &mut |event| events.push(event));
+        *events.last().unwrap()
+    }
+
+    #[test]
+    fn hardware_toggles_report_the_new_state() {
+        let mut sequencer = Sequencer::new(RATE, &settings(&[]));
+        let SequencerEvent::State { playing, .. } =
+            state(&mut sequencer, SequencerCommand::TogglePlay)
+        else {
+            panic!("no state")
+        };
+        assert!(playing);
+        let SequencerEvent::State { playing, .. } =
+            state(&mut sequencer, SequencerCommand::TogglePlay)
+        else {
+            panic!("no state")
+        };
+        assert!(!playing);
+        let SequencerEvent::State { metronome, .. } =
+            state(&mut sequencer, SequencerCommand::ToggleMetronome)
+        else {
+            panic!("no state")
+        };
+        assert!(metronome);
+    }
+
+    #[test]
+    fn arming_recording_while_stopped_starts_playback() {
+        let mut sequencer = Sequencer::new(RATE, &settings(&[]));
+        assert_eq!(
+            state(&mut sequencer, SequencerCommand::ToggleRecording),
+            SequencerEvent::State {
+                playing: true,
+                recording: true,
+                metronome: false,
+                bpm: 120.0,
+                swing: 0.5
+            }
+        );
+    }
+
+    #[test]
+    fn pattern_edits_do_not_report_state() {
+        let mut sequencer = Sequencer::new(RATE, &settings(&[]));
+        let mut events = Vec::new();
+        sequencer.apply(
+            SequencerCommand::SetStep {
+                sound: DrumSound::Kick,
+                step: 0,
+                velocity: 100,
+            },
+            &mut |event| events.push(event),
+        );
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn tap_tempo_averages_recent_taps() {
+        let mut taps = TapTempo::default();
+        assert_eq!(taps.tap(10.0), None);
+        assert_eq!(taps.tap(10.5), Some(120.0));
+        assert_eq!(taps.tap(11.0), Some(120.0));
+        // A long pause starts over.
+        assert_eq!(taps.tap(20.0), None);
+        assert_eq!(taps.tap(20.25), Some(240.0));
+    }
+
+    #[test]
+    fn knob_values_cover_the_whole_range() {
+        assert_eq!(knob_to_range(0, MIN_BPM, MAX_BPM), MIN_BPM);
+        assert_eq!(knob_to_range(127, MIN_BPM, MAX_BPM), MAX_BPM);
     }
 
     #[test]

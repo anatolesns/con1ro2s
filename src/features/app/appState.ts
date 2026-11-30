@@ -33,9 +33,12 @@ export type ControlSource =
   | { kind: "controlChange"; channel: number; controller: number }
   | { kind: "note"; channel: number; note: number };
 
+export type SequencerAction = "playStop" | "record" | "metronome" | "tapTempo" | "tempo" | "swing";
+
 export type ControlTarget =
   | { kind: "param"; param: SynthParam }
   | { kind: "drum"; sound: DrumSound }
+  | { kind: "sequencer"; action: SequencerAction }
   | { kind: "sustain" }
   | { kind: "allNotesOff" };
 

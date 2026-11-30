@@ -33,18 +33,43 @@ fn forward_sequencer_events(
     settings: Arc<SettingsStore>,
     receiver: Receiver<SequencerEvent>,
 ) {
+    let mut was_playing = false;
     for event in receiver {
-        if let SequencerEvent::Recorded {
-            sound,
-            step,
-            velocity,
-        } = event
-        {
-            settings.lock().sequencer.apply(&SequencerCommand::SetStep {
+        match event {
+            SequencerEvent::Recorded {
                 sound,
                 step,
                 velocity,
-            });
+            } => settings.lock().sequencer.apply(&SequencerCommand::SetStep {
+                sound,
+                step,
+                velocity,
+            }),
+            SequencerEvent::State {
+                playing,
+                metronome,
+                bpm,
+                swing,
+                ..
+            } => {
+                {
+                    let mut saved = settings.lock();
+                    saved.sequencer.metronome = metronome;
+                    saved.sequencer.bpm = bpm;
+                    saved.sequencer.swing = swing;
+                }
+                // Keep what was recorded, whoever stopped playback.
+                if was_playing
+                    && !playing
+                    && let Err(error) = settings.save()
+                {
+                    eprintln!("Could not save settings: {error}");
+                }
+                was_playing = playing;
+            }
+            SequencerEvent::Hit { .. }
+            | SequencerEvent::Click { .. }
+            | SequencerEvent::Position { .. } => {}
         }
         let _ = app.emit(SEQUENCER_EVENT, event);
     }

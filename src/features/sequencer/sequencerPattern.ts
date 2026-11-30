@@ -16,7 +16,16 @@ export type SequencerCommand =
 
 export type SequencerEvent =
   | { type: "position"; step: number | null }
-  | { type: "recorded"; sound: DrumSound; step: number; velocity: number };
+  | { type: "recorded"; sound: DrumSound; step: number; velocity: number }
+  | {
+      /** Sent after any transport or tempo change, also when made from the keyboard. */
+      type: "state";
+      playing: boolean;
+      recording: boolean;
+      metronome: boolean;
+      bpm: number;
+      swing: number;
+    };
 
 export const SEQUENCER_EVENT = "sequencer";
 export const MAX_STEPS = 64;

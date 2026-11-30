@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{drums::DrumSound, midi_event::MidiEvent, synth_params::SynthParam};
+use crate::{
+    drums::DrumSound,
+    midi_event::MidiEvent,
+    sequencer::{MAX_BPM, MAX_SWING, MIN_BPM, MIN_SWING, SequencerCommand, knob_to_range},
+    synth_params::SynthParam,
+};
 
 /// A physical control, identified by the message it sends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,6 +19,19 @@ pub enum ControlSource {
     Note { channel: u8, note: u8 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SequencerAction {
+    PlayStop,
+    Record,
+    Metronome,
+    TapTempo,
+    /// Continuous, for a knob.
+    Tempo,
+    /// Continuous, for a knob.
+    Swing,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ControlTarget {
@@ -22,6 +40,9 @@ pub enum ControlTarget {
     },
     Drum {
         sound: DrumSound,
+    },
+    Sequencer {
+        action: SequencerAction,
     },
     /// Momentary, like a sustain pedal.
     Sustain,
@@ -43,6 +64,9 @@ pub enum MappedAction {
     Drum(DrumSound, u8),
     Sustain(bool),
     AllNotesOff,
+    Sequencer(SequencerCommand),
+    /// Needs the time of the message, known by the MIDI thread.
+    TapTempo,
     /// Mapped control whose message has no effect (e.g. a pad release on a trigger).
     Nothing,
 }
@@ -80,6 +104,23 @@ fn event_value(source: ControlSource, event: MidiEvent) -> Option<u8> {
     }
 }
 
+fn sequencer_action(action: SequencerAction, value: u8, pressed: bool) -> MappedAction {
+    let command = match action {
+        SequencerAction::Tempo => SequencerCommand::SetTempo {
+            bpm: knob_to_range(value, MIN_BPM, MAX_BPM).round(),
+        },
+        SequencerAction::Swing => SequencerCommand::SetSwing {
+            swing: knob_to_range(value, MIN_SWING, MAX_SWING),
+        },
+        _ if !pressed => return MappedAction::Nothing,
+        SequencerAction::TapTempo => return MappedAction::TapTempo,
+        SequencerAction::PlayStop => SequencerCommand::TogglePlay,
+        SequencerAction::Record => SequencerCommand::ToggleRecording,
+        SequencerAction::Metronome => SequencerCommand::ToggleMetronome,
+    };
+    MappedAction::Sequencer(command)
+}
+
 /// Returns `None` when no assigned mapping uses this control, so the event is played as is.
 pub fn map_event(mappings: &[Mapping], event: MidiEvent) -> Option<MappedAction> {
     mappings.iter().find_map(|mapping| {
@@ -91,6 +132,7 @@ pub fn map_event(mappings: &[Mapping], event: MidiEvent) -> Option<MappedAction>
                 MappedAction::SetParam(param, f32::from(value) / 127.0)
             }
             ControlTarget::Drum { sound } if pressed => MappedAction::Drum(sound, value.max(1)),
+            ControlTarget::Sequencer { action } => sequencer_action(action, value, pressed),
             ControlTarget::Sustain => MappedAction::Sustain(pressed),
             ControlTarget::AllNotesOff if pressed => MappedAction::AllNotesOff,
             ControlTarget::AllNotesOff | ControlTarget::Drum { .. } => MappedAction::Nothing,
@@ -213,6 +255,40 @@ mod tests {
             Some(MappedAction::Drum(DrumSound::Snare, 87))
         );
         assert_eq!(map_event(&mappings, release), Some(MappedAction::Nothing));
+    }
+
+    fn sequencer_mapping(action: SequencerAction) -> [Mapping; 1] {
+        [mapping(KNOB, Some(ControlTarget::Sequencer { action }))]
+    }
+
+    #[test]
+    fn buttons_toggle_the_sequencer_on_press_only() {
+        let mappings = sequencer_mapping(SequencerAction::PlayStop);
+        assert_eq!(
+            map_event(&mappings, cc(21, 127)),
+            Some(MappedAction::Sequencer(SequencerCommand::TogglePlay))
+        );
+        assert_eq!(map_event(&mappings, cc(21, 0)), Some(MappedAction::Nothing));
+        let tap = sequencer_mapping(SequencerAction::TapTempo);
+        assert_eq!(map_event(&tap, cc(21, 127)), Some(MappedAction::TapTempo));
+    }
+
+    #[test]
+    fn knobs_set_tempo_and_swing() {
+        let tempo = sequencer_mapping(SequencerAction::Tempo);
+        assert_eq!(
+            map_event(&tempo, cc(21, 127)),
+            Some(MappedAction::Sequencer(SequencerCommand::SetTempo {
+                bpm: MAX_BPM
+            }))
+        );
+        let swing = sequencer_mapping(SequencerAction::Swing);
+        assert_eq!(
+            map_event(&swing, cc(21, 0)),
+            Some(MappedAction::Sequencer(SequencerCommand::SetSwing {
+                swing: MIN_SWING
+            }))
+        );
     }
 
     #[test]

@@ -1,4 +1,10 @@
-import type { ControlSource, ControlTarget, DrumSound, Mapping } from "@src/features/app/appState";
+import type {
+  ControlSource,
+  ControlTarget,
+  DrumSound,
+  Mapping,
+  SequencerAction,
+} from "@src/features/app/appState";
 import { noteName } from "@src/features/keyboard/keyLayout";
 import type { MidiEvent } from "@src/features/midi/midiEvent";
 import { SYNTH_PARAM_LABELS, SYNTH_PARAMS } from "@src/features/synth/synthParams";
@@ -77,6 +83,15 @@ export const DRUM_SOUND_LABELS: Record<DrumSound, string> = {
   tambourine: "Tambourin",
 };
 
+export const SEQUENCER_ACTION_LABELS: Record<SequencerAction, string> = {
+  playStop: "Lecture / Stop",
+  record: "Enregistrement",
+  metronome: "Métronome",
+  tapTempo: "Tap tempo",
+  tempo: "Tempo (potard)",
+  swing: "Swing (potard)",
+};
+
 export type TargetOption = { value: string; label: string; target: ControlTarget | null };
 
 export const TARGET_GROUPS: { label: string; options: TargetOption[] }[] = [
@@ -90,6 +105,14 @@ export const TARGET_GROUPS: { label: string; options: TargetOption[] }[] = [
       value: `drum:${sound}`,
       label: DRUM_SOUND_LABELS[sound],
       target: { kind: "drum", sound },
+    })),
+  },
+  {
+    label: "Séquenceur",
+    options: (Object.keys(SEQUENCER_ACTION_LABELS) as SequencerAction[]).map((action) => ({
+      value: `sequencer:${action}`,
+      label: SEQUENCER_ACTION_LABELS[action],
+      target: { kind: "sequencer", action },
     })),
   },
   {
@@ -118,6 +141,8 @@ export function targetValue(target: ControlTarget | null) {
       return `param:${target.param}`;
     case "drum":
       return `drum:${target.sound}`;
+    case "sequencer":
+      return `sequencer:${target.action}`;
     default:
       return target.kind;
   }
