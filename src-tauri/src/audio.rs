@@ -6,7 +6,10 @@ use cpal::{
 };
 use crossbeam_channel::{Receiver, Sender};
 
-use crate::synth::{Synth, SynthMessage};
+use crate::{
+    synth::{Synth, SynthMessage},
+    synth_params::SynthParams,
+};
 
 const QUEUE_CAPACITY: usize = 1024;
 const RENDER_BLOCK_FRAMES: usize = 1024;
@@ -17,24 +20,23 @@ pub struct AudioHandle(Result<Sender<SynthMessage>, String>);
 
 impl AudioHandle {
     /// Starts the output stream on a dedicated thread (a cpal stream is not `Send`).
-    pub fn start() -> Self {
+    pub fn start(params: SynthParams) -> Self {
         let (sender, receiver) = crossbeam_channel::bounded(QUEUE_CAPACITY);
         let (ready_sender, ready_receiver) = mpsc::channel();
-        let spawned =
-            thread::Builder::new().name("audio".into()).spawn(move || {
-                match build_stream(receiver) {
-                    Ok(_stream) => {
-                        let _ = ready_sender.send(Ok(()));
-                        // Keep the stream alive for the whole app lifetime.
-                        loop {
-                            thread::park();
-                        }
-                    }
-                    Err(error) => {
-                        let _ = ready_sender.send(Err(error));
+        let spawned = thread::Builder::new().name("audio".into()).spawn(move || {
+            match build_stream(receiver, params) {
+                Ok(_stream) => {
+                    let _ = ready_sender.send(Ok(()));
+                    // Keep the stream alive for the whole app lifetime.
+                    loop {
+                        thread::park();
                     }
                 }
-            });
+                Err(error) => {
+                    let _ = ready_sender.send(Err(error));
+                }
+            }
+        });
         let result = spawned
             .map_err(|error| error.to_string())
             .and_then(|_| {
@@ -62,7 +64,7 @@ impl AudioHandle {
     }
 }
 
-fn build_stream(receiver: Receiver<SynthMessage>) -> Result<Stream, String> {
+fn build_stream(receiver: Receiver<SynthMessage>, params: SynthParams) -> Result<Stream, String> {
     let device = cpal::default_host()
         .default_output_device()
         .ok_or("No audio output device")?;
@@ -72,11 +74,11 @@ fn build_stream(receiver: Receiver<SynthMessage>) -> Result<Stream, String> {
     let format = supported.sample_format();
     let config = supported.config();
     match format {
-        SampleFormat::F32 => build_typed_stream::<f32>(&device, config, receiver),
-        SampleFormat::F64 => build_typed_stream::<f64>(&device, config, receiver),
-        SampleFormat::I16 => build_typed_stream::<i16>(&device, config, receiver),
-        SampleFormat::I32 => build_typed_stream::<i32>(&device, config, receiver),
-        SampleFormat::U16 => build_typed_stream::<u16>(&device, config, receiver),
+        SampleFormat::F32 => build_typed_stream::<f32>(&device, config, receiver, params),
+        SampleFormat::F64 => build_typed_stream::<f64>(&device, config, receiver, params),
+        SampleFormat::I16 => build_typed_stream::<i16>(&device, config, receiver, params),
+        SampleFormat::I32 => build_typed_stream::<i32>(&device, config, receiver, params),
+        SampleFormat::U16 => build_typed_stream::<u16>(&device, config, receiver, params),
         other => Err(format!("Unsupported sample format: {other}")),
     }
 }
@@ -85,12 +87,13 @@ fn build_typed_stream<T>(
     device: &Device,
     config: StreamConfig,
     receiver: Receiver<SynthMessage>,
+    params: SynthParams,
 ) -> Result<Stream, String>
 where
     T: SizedSample + FromSample<f32>,
 {
     let channels = usize::from(config.channels);
-    let mut synth = Synth::new(config.sample_rate as f32);
+    let mut synth = Synth::new(config.sample_rate as f32, params);
     let mut mono = vec![0.0; RENDER_BLOCK_FRAMES];
     let stream = device
         .build_output_stream(

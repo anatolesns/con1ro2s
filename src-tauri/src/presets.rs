@@ -1,0 +1,93 @@
+use crate::{
+    mapping::{ControlSource, ControlTarget, Mapping},
+    synth_params::SynthParam,
+};
+
+/// Channels are 0-based: the Launchkey sends on MIDI channels 1 and 10.
+const MAIN_CHANNEL: u8 = 0;
+const PAD_CHANNEL: u8 = 9;
+/// Drum layout: notes of the top row, then of the bottom row, left to right.
+const PAD_NOTES: [u8; 16] = [
+    40, 41, 42, 43, 48, 49, 50, 51, 36, 37, 38, 39, 44, 45, 46, 47,
+];
+const BUTTONS: [(u8, &str); 6] = [
+    (104, "Scène ▲"),
+    (105, "Scène ▼"),
+    (106, "Piste ◀"),
+    (107, "Piste ▶"),
+    (108, "Bouton rond haut"),
+    (109, "Bouton rond bas"),
+];
+
+fn param(param: SynthParam) -> Option<ControlTarget> {
+    Some(ControlTarget::Param { param })
+}
+
+/// Default controls of a Novation Launchkey Mini (MK1/MK2), read from the device itself.
+pub fn launchkey_mini() -> Vec<Mapping> {
+    let knob_targets = [
+        param(SynthParam::Volume),
+        param(SynthParam::Attack),
+        param(SynthParam::Decay),
+        param(SynthParam::Release),
+        param(SynthParam::Brightness),
+        None,
+        None,
+        None,
+    ];
+    let knobs = (21..)
+        .zip(knob_targets)
+        .enumerate()
+        .map(|(index, (controller, target))| Mapping {
+            id: format!("knob-{}", index + 1),
+            label: format!("Potard {}", index + 1),
+            source: Some(ControlSource::ControlChange {
+                channel: MAIN_CHANNEL,
+                controller,
+            }),
+            target,
+        });
+    let pads = PAD_NOTES.iter().enumerate().map(|(index, &note)| Mapping {
+        id: format!("pad-{}", index + 1),
+        label: format!("Pad {}", index + 1),
+        source: Some(ControlSource::Note {
+            channel: PAD_CHANNEL,
+            note,
+        }),
+        target: None,
+    });
+    let buttons = BUTTONS.iter().map(|&(controller, label)| Mapping {
+        id: format!("button-{controller}"),
+        label: label.to_owned(),
+        source: Some(ControlSource::ControlChange {
+            channel: MAIN_CHANNEL,
+            controller,
+        }),
+        target: match controller {
+            108 => Some(ControlTarget::Sustain),
+            109 => Some(ControlTarget::AllNotesOff),
+            _ => None,
+        },
+    });
+    knobs.chain(pads).chain(buttons).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn covers_every_control_once() {
+        let mappings = launchkey_mini();
+        assert_eq!(mappings.len(), 8 + 16 + 6);
+        let ids: HashSet<_> = mappings.iter().map(|mapping| &mapping.id).collect();
+        assert_eq!(ids.len(), mappings.len());
+        let sources: HashSet<_> = mappings
+            .iter()
+            .map(|mapping| format!("{:?}", mapping.source))
+            .collect();
+        assert_eq!(sources.len(), mappings.len());
+    }
+}

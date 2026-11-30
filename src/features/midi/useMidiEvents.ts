@@ -1,22 +1,26 @@
-import { useEffect } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { MIDI_EVENT, type MidiEvent } from "@src/features/midi/midiEvent";
+import type { SynthParam } from "@src/features/app/appState";
+import { useControlStore } from "@src/features/controls/useControlStore";
+import { useKeyboardStore } from "@src/features/keyboard/useKeyboardStore";
+import { MIDI_EVENT, type MidiPayload } from "@src/features/midi/midiEvent";
 import { useMidiStore } from "@src/features/midi/useMidiStore";
+import { useSynthStore } from "@src/features/synth/useSynthStore";
+import { useTauriEvent } from "@src/hooks/useTauriEvent";
 
-/** Feeds the MIDI store with the events emitted by the Rust side. */
+const SYNTH_PARAM_EVENT = "synth-param";
+
+function dispatchMidi({ event, mapped }: MidiPayload) {
+  useControlStore.getState().receive(event);
+  if (mapped) return;
+  useMidiStore.getState().apply(event);
+  if (event.type === "noteOn") useKeyboardStore.getState().showNote(event.note);
+}
+
+function dispatchSynthParam({ param, value }: { param: SynthParam; value: number }) {
+  useSynthStore.getState().receiveParam(param, value);
+}
+
+/** Feeds the stores with the events emitted by the Rust side. */
 export function useMidiEvents() {
-  const apply = useMidiStore((state) => state.apply);
-
-  useEffect(() => {
-    let stale = false;
-    let unlisten: (() => void) | undefined;
-    listen<MidiEvent>(MIDI_EVENT, ({ payload }) => apply(payload)).then((stop) => {
-      if (stale) stop();
-      else unlisten = stop;
-    });
-    return () => {
-      stale = true;
-      unlisten?.();
-    };
-  }, [apply]);
+  useTauriEvent(MIDI_EVENT, dispatchMidi);
+  useTauriEvent(SYNTH_PARAM_EVENT, dispatchSynthParam);
 }

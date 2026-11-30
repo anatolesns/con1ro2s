@@ -1,25 +1,19 @@
-import { AudioErrorBanner } from "@src/features/audio/AudioErrorBanner";
-import { VolumeSlider } from "@src/features/audio/VolumeSlider";
-import { PianoKeyboard } from "@src/features/keyboard/PianoKeyboard";
-import { MidiInputPicker } from "@src/features/midi/MidiInputPicker";
-import { SustainIndicator } from "@src/features/midi/SustainIndicator";
-import { useMidiEvents } from "@src/features/midi/useMidiEvents";
+import { Button } from "@src/components/ui/button";
+import { useAppState } from "@src/features/app/useAppState";
+import { Workspace } from "@src/features/app/Workspace";
 
 export function App() {
-  useMidiEvents();
+  const { app, retry } = useAppState();
 
-  return (
-    <main className="flex min-h-screen flex-col gap-6 bg-background p-6 text-foreground">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-xl font-semibold tracking-tight">Con1ro2s</h1>
-        <div className="flex flex-wrap items-center gap-4">
-          <SustainIndicator />
-          <VolumeSlider />
-          <MidiInputPicker />
-        </div>
-      </header>
-      <AudioErrorBanner />
-      <PianoKeyboard />
-    </main>
-  );
+  if (app.status === "loading") return null;
+  if (app.status === "error")
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background text-foreground">
+        <p className="text-sm text-destructive">Impossible de charger les réglages : {app.error}</p>
+        <Button variant="outline" onClick={retry}>
+          Réessayer
+        </Button>
+      </main>
+    );
+  return <Workspace connectedInput={app.connectedInput} audioError={app.audioError} />;
 }

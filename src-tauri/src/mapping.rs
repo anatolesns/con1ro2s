@@ -1,0 +1,235 @@
+use serde::{Deserialize, Serialize};
+
+use crate::{midi_event::MidiEvent, synth_params::SynthParam};
+
+/// A physical control, identified by the message it sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ControlSource {
+    ControlChange { channel: u8, controller: u8 },
+    Note { channel: u8, note: u8 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ControlTarget {
+    Param {
+        param: SynthParam,
+    },
+    /// Momentary, like a sustain pedal.
+    Sustain,
+    AllNotesOff,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mapping {
+    pub id: String,
+    pub label: String,
+    pub source: Option<ControlSource>,
+    pub target: Option<ControlTarget>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MappedAction {
+    SetParam(SynthParam, f32),
+    Sustain(bool),
+    AllNotesOff,
+    /// Mapped control whose message has no effect (e.g. a pad release on a trigger).
+    Nothing,
+}
+
+/// Value carried by an event for a given source, `None` when it is not that control.
+fn event_value(source: ControlSource, event: MidiEvent) -> Option<u8> {
+    match (source, event) {
+        (
+            ControlSource::ControlChange {
+                channel,
+                controller,
+            },
+            MidiEvent::ControlChange {
+                channel: event_channel,
+                controller: event_controller,
+                value,
+            },
+        ) if channel == event_channel && controller == event_controller => Some(value),
+        (
+            ControlSource::Note { channel, note },
+            MidiEvent::NoteOn {
+                channel: event_channel,
+                note: event_note,
+                velocity,
+            },
+        ) if channel == event_channel && note == event_note => Some(velocity),
+        (
+            ControlSource::Note { channel, note },
+            MidiEvent::NoteOff {
+                channel: event_channel,
+                note: event_note,
+            },
+        ) if channel == event_channel && note == event_note => Some(0),
+        _ => None,
+    }
+}
+
+/// Returns `None` when no assigned mapping uses this control, so the event is played as is.
+pub fn map_event(mappings: &[Mapping], event: MidiEvent) -> Option<MappedAction> {
+    mappings.iter().find_map(|mapping| {
+        let target = mapping.target?;
+        let value = event_value(mapping.source?, event)?;
+        let pressed = value >= 64 || matches!(event, MidiEvent::NoteOn { .. });
+        Some(match target {
+            ControlTarget::Param { param } => {
+                MappedAction::SetParam(param, f32::from(value) / 127.0)
+            }
+            ControlTarget::Sustain => MappedAction::Sustain(pressed),
+            ControlTarget::AllNotesOff if pressed => MappedAction::AllNotesOff,
+            ControlTarget::AllNotesOff => MappedAction::Nothing,
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mapping(source: ControlSource, target: Option<ControlTarget>) -> Mapping {
+        Mapping {
+            id: "test".into(),
+            label: "Test".into(),
+            source: Some(source),
+            target,
+        }
+    }
+
+    const KNOB: ControlSource = ControlSource::ControlChange {
+        channel: 0,
+        controller: 21,
+    };
+    const PAD: ControlSource = ControlSource::Note {
+        channel: 9,
+        note: 36,
+    };
+
+    fn cc(controller: u8, value: u8) -> MidiEvent {
+        MidiEvent::ControlChange {
+            channel: 0,
+            controller,
+            value,
+        }
+    }
+
+    #[test]
+    fn unmapped_events_pass_through() {
+        let mappings = [mapping(
+            KNOB,
+            Some(ControlTarget::Param {
+                param: SynthParam::Volume,
+            }),
+        )];
+        assert_eq!(map_event(&mappings, cc(22, 10)), None);
+        assert_eq!(
+            map_event(
+                &mappings,
+                MidiEvent::NoteOn {
+                    channel: 0,
+                    note: 60,
+                    velocity: 90
+                }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn knob_sets_a_normalized_param() {
+        let mappings = [mapping(
+            KNOB,
+            Some(ControlTarget::Param {
+                param: SynthParam::Decay,
+            }),
+        )];
+        assert_eq!(
+            map_event(&mappings, cc(21, 127)),
+            Some(MappedAction::SetParam(SynthParam::Decay, 1.0))
+        );
+    }
+
+    #[test]
+    fn source_matches_on_channel() {
+        let mappings = [mapping(PAD, Some(ControlTarget::AllNotesOff))];
+        let other_channel = MidiEvent::NoteOn {
+            channel: 0,
+            note: 36,
+            velocity: 100,
+        };
+        assert_eq!(map_event(&mappings, other_channel), None);
+    }
+
+    #[test]
+    fn pad_triggers_on_press_only() {
+        let mappings = [mapping(PAD, Some(ControlTarget::AllNotesOff))];
+        let press = MidiEvent::NoteOn {
+            channel: 9,
+            note: 36,
+            velocity: 20,
+        };
+        let release = MidiEvent::NoteOff {
+            channel: 9,
+            note: 36,
+        };
+        assert_eq!(map_event(&mappings, press), Some(MappedAction::AllNotesOff));
+        assert_eq!(map_event(&mappings, release), Some(MappedAction::Nothing));
+    }
+
+    #[test]
+    fn sustain_follows_press_and_release() {
+        let mappings = [mapping(PAD, Some(ControlTarget::Sustain))];
+        let press = MidiEvent::NoteOn {
+            channel: 9,
+            note: 36,
+            velocity: 20,
+        };
+        let release = MidiEvent::NoteOff {
+            channel: 9,
+            note: 36,
+        };
+        assert_eq!(
+            map_event(&mappings, press),
+            Some(MappedAction::Sustain(true))
+        );
+        assert_eq!(
+            map_event(&mappings, release),
+            Some(MappedAction::Sustain(false))
+        );
+    }
+
+    #[test]
+    fn control_without_target_passes_through() {
+        let mappings = [mapping(KNOB, None)];
+        assert_eq!(map_event(&mappings, cc(21, 5)), None);
+    }
+
+    #[test]
+    fn serializes_with_the_front_shape() {
+        let json = serde_json::to_value(mapping(
+            PAD,
+            Some(ControlTarget::Param {
+                param: SynthParam::Brightness,
+            }),
+        ))
+        .unwrap();
+        assert_eq!(
+            json["source"],
+            serde_json::json!({ "kind": "note", "channel": 9, "note": 36 })
+        );
+        assert_eq!(
+            json["target"],
+            serde_json::json!({ "kind": "param", "param": "brightness" })
+        );
+    }
+}

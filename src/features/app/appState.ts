@@ -1,0 +1,39 @@
+// Mirrors the serde types of src-tauri/src (settings.rs, mapping.rs, synth_params.rs).
+
+export type SynthParam = "volume" | "attack" | "decay" | "release" | "brightness";
+
+/** Every value is normalized to 0..1. */
+export type SynthParams = Record<SynthParam, number>;
+
+export type KeyboardSettings = {
+  keyCount: number;
+  lowNote: number;
+  followOctave: boolean;
+};
+
+export type ControlSource =
+  | { kind: "controlChange"; channel: number; controller: number }
+  | { kind: "note"; channel: number; note: number };
+
+export type ControlTarget =
+  { kind: "param"; param: SynthParam } | { kind: "sustain" } | { kind: "allNotesOff" };
+
+export type Mapping = {
+  id: string;
+  label: string;
+  source: ControlSource | null;
+  target: ControlTarget | null;
+};
+
+export type Settings = {
+  keyboard: KeyboardSettings;
+  synth: SynthParams;
+  mappings: Mapping[];
+  midiInput: string | null;
+};
+
+export type AppState = {
+  settings: Settings;
+  connectedInput: string | null;
+  audioError: string | null;
+};

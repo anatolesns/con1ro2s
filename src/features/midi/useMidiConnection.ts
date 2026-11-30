@@ -8,8 +8,11 @@ export type MidiConnection =
   | { status: "connected"; name: string }
   | { status: "error"; name: string; error: string };
 
-export function useMidiConnection() {
-  const [connection, setConnection] = useState<MidiConnection>({ status: "disconnected" });
+/** `initialInput` is the input reopened by the backend at startup. */
+export function useMidiConnection(initialInput: string | null) {
+  const [connection, setConnection] = useState<MidiConnection>(
+    initialInput ? { status: "connected", name: initialInput } : { status: "disconnected" },
+  );
   const requestId = useRef(0);
   const reset = useMidiStore((state) => state.reset);
 
@@ -31,5 +34,14 @@ export function useMidiConnection() {
     [reset],
   );
 
-  return { connection, connect };
+  const disconnect = useCallback(() => {
+    requestId.current++;
+    reset();
+    setConnection({ status: "disconnected" });
+    invoke("disconnect_midi_input").catch((error: unknown) =>
+      console.error("Could not disconnect", error),
+    );
+  }, [reset]);
+
+  return { connection, connect, disconnect };
 }

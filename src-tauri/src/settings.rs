@@ -1,0 +1,133 @@
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{mapping::Mapping, presets::launchkey_mini, synth_params::SynthParams};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KeyboardSettings {
+    pub key_count: u8,
+    pub low_note: u8,
+    /// Shift the displayed range by octaves when a note falls outside of it.
+    pub follow_octave: bool,
+}
+
+impl Default for KeyboardSettings {
+    fn default() -> Self {
+        Self {
+            key_count: 25,
+            low_note: 48,
+            follow_octave: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub keyboard: KeyboardSettings,
+    pub synth: SynthParams,
+    pub mappings: Vec<Mapping>,
+    /// Last connected input, reopened at startup.
+    pub midi_input: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            keyboard: KeyboardSettings::default(),
+            synth: SynthParams::default(),
+            mappings: launchkey_mini(),
+            midi_input: None,
+        }
+    }
+}
+
+/// Settings shared by the commands and the MIDI thread, saved as JSON.
+pub struct SettingsStore {
+    path: Option<PathBuf>,
+    settings: Mutex<Settings>,
+}
+
+impl SettingsStore {
+    pub fn load(path: Option<PathBuf>) -> Self {
+        let settings = path
+            .as_ref()
+            .and_then(|path| fs::read_to_string(path).ok())
+            .and_then(|json| {
+                serde_json::from_str(&json)
+                    .inspect_err(|error| eprintln!("Invalid settings, using defaults: {error}"))
+                    .ok()
+            })
+            .unwrap_or_default();
+        Self {
+            path,
+            settings: Mutex::new(settings),
+        }
+    }
+
+    pub fn lock(&self) -> MutexGuard<'_, Settings> {
+        self.settings.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        let json =
+            serde_json::to_string_pretty(&*self.lock()).map_err(|error| error.to_string())?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        // Write then rename, so a crash never leaves a truncated file.
+        let temporary = path.with_extension("json.tmp");
+        fs::write(&temporary, json).map_err(|error| error.to_string())?;
+        fs::rename(&temporary, path).map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temporary_path(name: &str) -> PathBuf {
+        std::env::temp_dir()
+            .join(format!("con1ro2s-test-{}-{name}", std::process::id()))
+            .join("settings.json")
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let store = SettingsStore::load(Some(temporary_path("missing")));
+        assert_eq!(*store.lock(), Settings::default());
+    }
+
+    #[test]
+    fn saves_and_reloads() {
+        let path = temporary_path("roundtrip");
+        let store = SettingsStore::load(Some(path.clone()));
+        store.lock().keyboard.key_count = 49;
+        store.lock().midi_input = Some("Launchkey".into());
+        store.save().unwrap();
+
+        let reloaded = SettingsStore::load(Some(path.clone()));
+        assert_eq!(reloaded.lock().keyboard.key_count, 49);
+        assert_eq!(reloaded.lock().midi_input.as_deref(), Some("Launchkey"));
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn invalid_file_gives_defaults() {
+        let path = temporary_path("invalid");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "not json").unwrap();
+        let store = SettingsStore::load(Some(path.clone()));
+        assert_eq!(*store.lock(), Settings::default());
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+}

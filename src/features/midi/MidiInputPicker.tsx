@@ -10,21 +10,28 @@ import {
 import { useMidiConnection } from "@src/features/midi/useMidiConnection";
 import { useMidiInputs } from "@src/features/midi/useMidiInputs";
 
-export function MidiInputPicker() {
+const NO_INPUT = "__none__";
+
+export function MidiInputPicker({ initialInput }: { initialInput: string | null }) {
   const { inputs, refresh } = useMidiInputs();
-  const { connection, connect } = useMidiConnection();
-  const selected = connection.status === "disconnected" ? undefined : connection.name;
+  const { connection, connect, disconnect } = useMidiConnection(initialInput);
+  const selected = connection.status === "disconnected" ? NO_INPUT : connection.name;
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex items-center gap-2">
-        <Select value={selected ?? ""} onValueChange={connect} disabled={inputs.status !== "ready"}>
+        <Select
+          value={selected}
+          onValueChange={(name) => (name === NO_INPUT ? disconnect() : connect(name))}
+          disabled={inputs.status !== "ready"}
+        >
           <SelectTrigger className="w-80">
             <SelectValue
               placeholder={inputs.status === "loading" ? "Recherche…" : "Choisir une entrée MIDI"}
             />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value={NO_INPUT}>Aucune entrée</SelectItem>
             {inputs.status === "ready" &&
               inputs.names.map((name) => (
                 <SelectItem key={name} value={name}>

@@ -1,12 +1,11 @@
 use std::f32::consts::TAU;
 
-use crate::midi_event::MidiEvent;
+use crate::{
+    midi_event::MidiEvent,
+    synth_params::{SynthParam, SynthParams, param_seconds},
+};
 
 const MAX_VOICES: usize = 32;
-const ATTACK_SECONDS: f32 = 0.005;
-/// Time for a held note to fade by 60 dB, piano-like.
-const DECAY_SECONDS: f32 = 4.0;
-const RELEASE_SECONDS: f32 = 0.3;
 const SILENCE: f32 = 0.001;
 const PITCH_BEND_SEMITONES: f32 = 2.0;
 const SUSTAIN_PEDAL: u8 = 64;
@@ -15,7 +14,8 @@ const MASTER_GAIN: f32 = 0.25;
 
 pub enum SynthMessage {
     Midi(MidiEvent),
-    Volume(f32),
+    Param(SynthParam, f32),
+    AllNotesOff,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,15 +62,10 @@ pub struct Synth {
     note_counter: u64,
     sustain: bool,
     bend_ratio: f32,
-    volume: f32,
+    params: SynthParams,
     attack_step: f32,
     decay_factor: f32,
     release_factor: f32,
-}
-
-/// Per-sample multiplier that fades by 60 dB in `seconds`.
-fn fade_factor(seconds: f32, sample_rate: f32) -> f32 {
-    SILENCE.powf(1.0 / (seconds * sample_rate))
 }
 
 fn note_frequency(note: u8) -> f32 {
@@ -78,23 +73,46 @@ fn note_frequency(note: u8) -> f32 {
 }
 
 impl Synth {
-    pub fn new(sample_rate: f32) -> Self {
-        Self {
+    pub fn new(sample_rate: f32, params: SynthParams) -> Self {
+        let mut synth = Self {
             sample_rate,
             voices: [Voice::IDLE; MAX_VOICES],
             note_counter: 0,
             sustain: false,
             bend_ratio: 1.0,
-            volume: 0.8,
-            attack_step: 1.0 / (ATTACK_SECONDS * sample_rate),
-            decay_factor: fade_factor(DECAY_SECONDS, sample_rate),
-            release_factor: fade_factor(RELEASE_SECONDS, sample_rate),
-        }
+            params,
+            attack_step: 0.0,
+            decay_factor: 0.0,
+            release_factor: 0.0,
+        };
+        synth.update_envelope();
+        synth
+    }
+
+    fn update_envelope(&mut self) {
+        let seconds = |param, value| param_seconds(param, value) * self.sample_rate;
+        self.attack_step = 1.0 / seconds(SynthParam::Attack, self.params.attack);
+        self.decay_factor = SILENCE.powf(1.0 / seconds(SynthParam::Decay, self.params.decay));
+        self.release_factor = SILENCE.powf(1.0 / seconds(SynthParam::Release, self.params.release));
     }
 
     pub fn handle(&mut self, message: SynthMessage) {
         match message {
-            SynthMessage::Volume(volume) => self.volume = volume.clamp(0.0, 1.0),
+            SynthMessage::Param(param, value) => {
+                self.params.set(param, value);
+                self.update_envelope();
+            }
+            SynthMessage::AllNotesOff => {
+                self.sustain = false;
+                for voice in self
+                    .voices
+                    .iter_mut()
+                    .filter(|voice| voice.stage != Stage::Idle)
+                {
+                    voice.held_by_pedal = false;
+                    voice.stage = Stage::Release;
+                }
+            }
             SynthMessage::Midi(MidiEvent::NoteOn { note, velocity, .. }) => {
                 self.note_on(note, velocity)
             }
@@ -171,6 +189,10 @@ impl Synth {
     /// Fills a mono buffer.
     pub fn render(&mut self, output: &mut [f32]) {
         output.fill(0.0);
+        // Brightness adds upper harmonics, normalized to keep the same peak.
+        let brightness = self.params.brightness;
+        let harmonics = [0.6 * brightness, 0.35 * brightness, 0.2 * brightness];
+        let normalization = 1.0 / (1.0 + harmonics.iter().sum::<f32>());
         for voice in self
             .voices
             .iter_mut()
@@ -195,13 +217,16 @@ impl Synth {
                     break;
                 }
                 let angle = voice.phase * TAU;
-                let wave =
-                    (angle.sin() + 0.3 * (2.0 * angle).sin() + 0.1 * (3.0 * angle).sin()) / 1.4;
+                let wave = (angle.sin()
+                    + harmonics[0] * (2.0 * angle).sin()
+                    + harmonics[1] * (3.0 * angle).sin()
+                    + harmonics[2] * (4.0 * angle).sin())
+                    * normalization;
                 *sample += wave * voice.level * voice.velocity_gain;
                 voice.phase = (voice.phase + increment).fract();
             }
         }
-        let gain = MASTER_GAIN * self.volume;
+        let gain = MASTER_GAIN * self.params.volume;
         for sample in output.iter_mut() {
             *sample = (*sample * gain).tanh();
         }
@@ -266,13 +291,13 @@ mod tests {
 
     #[test]
     fn silent_without_notes() {
-        let mut synth = Synth::new(RATE);
+        let mut synth = Synth::new(RATE, SynthParams::default());
         assert_eq!(render_seconds(&mut synth, 0.1), 0.0);
     }
 
     #[test]
     fn note_sounds_then_fades_after_release() {
-        let mut synth = Synth::new(RATE);
+        let mut synth = Synth::new(RATE, SynthParams::default());
         synth.handle(note_on(60));
         assert!(render_seconds(&mut synth, 0.05) > 0.05);
         synth.handle(note_off(60));
@@ -283,7 +308,7 @@ mod tests {
 
     #[test]
     fn sustain_pedal_holds_notes_until_released() {
-        let mut synth = Synth::new(RATE);
+        let mut synth = Synth::new(RATE, SynthParams::default());
         synth.handle(pedal(127));
         synth.handle(note_on(60));
         synth.handle(note_off(60));
@@ -295,8 +320,30 @@ mod tests {
     }
 
     #[test]
+    fn all_notes_off_releases_sustained_notes() {
+        let mut synth = Synth::new(RATE, SynthParams::default());
+        synth.handle(pedal(127));
+        synth.handle(note_on(60));
+        synth.handle(note_off(60));
+        synth.handle(SynthMessage::AllNotesOff);
+        render_seconds(&mut synth, 1.5);
+        assert!(synth.active_notes().is_empty());
+    }
+
+    #[test]
+    fn short_release_param_stops_notes_faster() {
+        let mut synth = Synth::new(RATE, SynthParams::default());
+        synth.handle(SynthMessage::Param(SynthParam::Release, 0.0));
+        synth.handle(note_on(60));
+        render_seconds(&mut synth, 0.05);
+        synth.handle(note_off(60));
+        render_seconds(&mut synth, 0.05);
+        assert!(synth.active_notes().is_empty());
+    }
+
+    #[test]
     fn retriggering_a_note_reuses_its_voice() {
-        let mut synth = Synth::new(RATE);
+        let mut synth = Synth::new(RATE, SynthParams::default());
         synth.handle(note_on(60));
         synth.handle(note_on(60));
         assert_eq!(synth.active_notes(), vec![60]);
@@ -304,7 +351,7 @@ mod tests {
 
     #[test]
     fn steals_the_oldest_voice_when_full() {
-        let mut synth = Synth::new(RATE);
+        let mut synth = Synth::new(RATE, SynthParams::default());
         for note in 0..=MAX_VOICES as u8 {
             synth.handle(note_on(note));
         }
@@ -316,7 +363,7 @@ mod tests {
 
     #[test]
     fn output_stays_within_range() {
-        let mut synth = Synth::new(RATE);
+        let mut synth = Synth::new(RATE, SynthParams::default());
         for note in 40..72 {
             synth.handle(midi(MidiEvent::NoteOn {
                 channel: 0,
@@ -324,7 +371,8 @@ mod tests {
                 velocity: 127,
             }));
         }
-        synth.handle(SynthMessage::Volume(1.0));
+        synth.handle(SynthMessage::Param(SynthParam::Volume, 1.0));
+        synth.handle(SynthMessage::Param(SynthParam::Brightness, 1.0));
         assert!(render_seconds(&mut synth, 0.2) <= 1.0);
     }
 }
