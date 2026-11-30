@@ -5,9 +5,11 @@ use tauri::{AppHandle, State};
 
 use crate::{
     audio::AudioHandle,
+    drums::DrumSound,
     mapping::Mapping,
     midi_input::{self, MidiConnection},
     presets::{apply_default_drums, launchkey_mini},
+    sequencer::SequencerCommand,
     settings::{KeyboardSettings, Settings, SettingsStore},
     synth::SynthMessage,
     synth_params::SynthParam,
@@ -103,4 +105,25 @@ pub fn apply_default_drums_to_pads(settings: Store) -> Result<Vec<Mapping>, Stri
     };
     settings.save()?;
     Ok(mappings)
+}
+
+/// Edits the pattern or drives the transport; the audio thread keeps its own copy.
+#[tauri::command]
+pub fn sequencer(
+    command: SequencerCommand,
+    audio: State<AudioHandle>,
+    settings: Store,
+) -> Result<(), String> {
+    settings.lock().sequencer.apply(&command);
+    audio.send(SynthMessage::Sequencer(command));
+    if command.changes_pattern() {
+        settings.save()?;
+    }
+    Ok(())
+}
+
+/// Plays a drum from the UI (recorded like a pad when the sequencer records).
+#[tauri::command]
+pub fn play_drum(sound: DrumSound, velocity: u8, audio: State<AudioHandle>) {
+    audio.send(SynthMessage::Drum(sound, velocity));
 }

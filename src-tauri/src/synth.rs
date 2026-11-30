@@ -3,6 +3,7 @@ use std::f32::consts::TAU;
 use crate::{
     drums::{DrumKit, DrumSound},
     midi_event::MidiEvent,
+    sequencer::SequencerCommand,
     synth_params::{SynthParam, SynthParams, param_seconds},
 };
 
@@ -18,6 +19,8 @@ pub enum SynthMessage {
     Param(SynthParam, f32),
     Drum(DrumSound, u8),
     AllNotesOff,
+    /// Handled by the engine, which owns the sequencer.
+    Sequencer(SequencerCommand),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,6 +110,7 @@ impl Synth {
                 self.update_envelope();
             }
             SynthMessage::Drum(sound, velocity) => self.drums.trigger(sound, velocity),
+            SynthMessage::Sequencer(_) => {}
             SynthMessage::AllNotesOff => {
                 self.drums.stop_all();
                 self.sustain = false;
@@ -134,6 +138,10 @@ impl Synth {
             }
             SynthMessage::Midi(MidiEvent::ControlChange { .. }) => {}
         }
+    }
+
+    pub fn click(&mut self, accent: bool) {
+        self.drums.click(accent);
     }
 
     fn note_on(&mut self, note: u8, velocity: u8) {

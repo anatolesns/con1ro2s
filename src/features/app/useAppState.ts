@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AppState, Settings } from "@src/features/app/appState";
 import { useControlStore } from "@src/features/controls/useControlStore";
 import { useKeyboardStore } from "@src/features/keyboard/useKeyboardStore";
+import { patternFromSettings } from "@src/features/sequencer/sequencerPattern";
+import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
 import { useSynthStore } from "@src/features/synth/useSynthStore";
 
 export type AppStatus =
@@ -10,8 +12,9 @@ export type AppStatus =
   | { status: "error"; error: string }
   | { status: "ready"; connectedInput: string | null; audioError: string | null };
 
-function hydrateStores({ keyboard, synth, mappings }: Settings) {
+function hydrateStores({ keyboard, synth, mappings, sequencer }: Settings) {
   useKeyboardStore.setState(keyboard);
+  useSequencerStore.setState(patternFromSettings(sequencer));
   useSynthStore.setState({ params: synth });
   useControlStore.setState({ mappings });
 }

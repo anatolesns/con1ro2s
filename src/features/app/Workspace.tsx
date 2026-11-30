@@ -5,6 +5,7 @@ import { PadsPanel } from "@src/features/controls/PadsPanel";
 import { KeyboardSettingsBar } from "@src/features/keyboard/KeyboardSettingsBar";
 import { PianoKeyboard } from "@src/features/keyboard/PianoKeyboard";
 import { MidiInputPicker } from "@src/features/midi/MidiInputPicker";
+import { SequencerPanel } from "@src/features/sequencer/SequencerPanel";
 import { SustainIndicator } from "@src/features/midi/SustainIndicator";
 import { useMidiEvents } from "@src/features/midi/useMidiEvents";
 import { SynthPanel } from "@src/features/synth/SynthPanel";
@@ -31,12 +32,16 @@ export function Workspace({ connectedInput, audioError }: WorkspaceProps) {
         <KeyboardSettingsBar />
         <PianoKeyboard />
       </section>
-      <Tabs defaultValue="pads">
+      <Tabs defaultValue="sequencer">
         <TabsList>
+          <TabsTrigger value="sequencer">Séquenceur</TabsTrigger>
           <TabsTrigger value="pads">Pads</TabsTrigger>
           <TabsTrigger value="controls">Contrôles</TabsTrigger>
           <TabsTrigger value="synth">Synthé</TabsTrigger>
         </TabsList>
+        <TabsContent value="sequencer">
+          <SequencerPanel />
+        </TabsContent>
         <TabsContent value="pads">
           <PadsPanel />
         </TabsContent>

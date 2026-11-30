@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     mapping::Mapping,
     presets::{apply_default_drums, launchkey_mini},
+    sequencer::SequencerSettings,
     synth_params::SynthParams,
 };
 
@@ -44,6 +45,7 @@ pub struct Settings {
     pub keyboard: KeyboardSettings,
     pub synth: SynthParams,
     pub mappings: Vec<Mapping>,
+    pub sequencer: SequencerSettings,
     /// Last connected input, reopened at startup.
     pub midi_input: Option<String>,
 }
@@ -55,6 +57,7 @@ impl Default for Settings {
             keyboard: KeyboardSettings::default(),
             synth: SynthParams::default(),
             mappings: launchkey_mini(),
+            sequencer: SequencerSettings::default(),
             midi_input: None,
         }
     }

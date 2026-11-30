@@ -28,6 +28,32 @@ pub enum DrumSound {
     Tambourine,
 }
 
+impl DrumSound {
+    /// Every sound, in the order of the sequencer tracks.
+    pub const ALL: [DrumSound; 16] = [
+        DrumSound::Kick,
+        DrumSound::Kick808,
+        DrumSound::Snare,
+        DrumSound::Clap,
+        DrumSound::Rimshot,
+        DrumSound::ClosedHat,
+        DrumSound::OpenHat,
+        DrumSound::Crash,
+        DrumSound::Ride,
+        DrumSound::LowTom,
+        DrumSound::MidTom,
+        DrumSound::HighTom,
+        DrumSound::Cowbell,
+        DrumSound::Clave,
+        DrumSound::Shaker,
+        DrumSound::Tambourine,
+    ];
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// Sine with an exponential pitch sweep from `start` to `end` Hz.
 #[derive(Clone, Copy)]
 struct Tone {
@@ -225,6 +251,21 @@ impl DrumKit {
     }
 
     pub fn trigger(&mut self, sound: DrumSound, velocity: u8) {
+        self.start_voice(sound, recipe(sound), velocity);
+    }
+
+    /// Metronome tick, higher on the first beat of a bar.
+    pub fn click(&mut self, accent: bool) {
+        let frequency = if accent { 2_000.0 } else { 1_500.0 };
+        let click = Recipe {
+            tones: [tone(frequency, frequency, 1.0, 0.015, 0.6), None],
+            noise: None,
+            drive: 1.0,
+        };
+        self.start_voice(DrumSound::Clave, click, if accent { 127 } else { 90 });
+    }
+
+    fn start_voice(&mut self, sound: DrumSound, recipe: Recipe, velocity: u8) {
         if sound == DrumSound::ClosedHat {
             for voice in self
                 .voices
@@ -246,7 +287,7 @@ impl DrumKit {
         self.hit_counter += 1;
         self.voices[index] = DrumVoice {
             sound,
-            recipe: recipe(sound),
+            recipe,
             active: true,
             gain: (f32::from(velocity) / 127.0).powf(1.2),
             started_at: self.hit_counter,
@@ -349,24 +390,6 @@ mod tests {
     use super::*;
 
     const RATE: f32 = 48_000.0;
-    const ALL_SOUNDS: [DrumSound; 16] = [
-        DrumSound::Kick,
-        DrumSound::Kick808,
-        DrumSound::Snare,
-        DrumSound::Clap,
-        DrumSound::Rimshot,
-        DrumSound::ClosedHat,
-        DrumSound::OpenHat,
-        DrumSound::Crash,
-        DrumSound::Ride,
-        DrumSound::LowTom,
-        DrumSound::MidTom,
-        DrumSound::HighTom,
-        DrumSound::Cowbell,
-        DrumSound::Clave,
-        DrumSound::Shaker,
-        DrumSound::Tambourine,
-    ];
 
     fn render(kit: &mut DrumKit, seconds: f32) -> f32 {
         let mut buffer = vec![0.0; (RATE * seconds) as usize];
@@ -378,7 +401,7 @@ mod tests {
 
     #[test]
     fn every_sound_is_audible_then_stops() {
-        for sound in ALL_SOUNDS {
+        for sound in DrumSound::ALL {
             let mut kit = DrumKit::new(RATE);
             kit.trigger(sound, 127);
             let peak = render(&mut kit, 0.1);

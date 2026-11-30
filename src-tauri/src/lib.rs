@@ -1,19 +1,54 @@
 mod audio;
 mod commands;
 mod drums;
+mod engine;
 mod mapping;
 mod midi_event;
 mod midi_input;
 mod presets;
+mod sequencer;
 mod settings;
 mod synth;
 mod synth_params;
 
-use std::sync::Arc;
+use std::{sync::Arc, thread};
 
-use tauri::{Manager, RunEvent};
+use crossbeam_channel::Receiver;
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 
-use crate::{audio::AudioHandle, midi_input::MidiConnection, settings::SettingsStore};
+use crate::{
+    audio::{AudioHandle, EngineSetup},
+    midi_input::MidiConnection,
+    sequencer::{SequencerCommand, SequencerEvent},
+    settings::SettingsStore,
+};
+
+const SEQUENCER_EVENT: &str = "sequencer";
+/// Playhead moves and recorded steps waiting for the UI.
+const FEEDBACK_CAPACITY: usize = 1024;
+
+/// Relays the audio thread's sequencer events to the UI, and keeps recorded steps.
+fn forward_sequencer_events(
+    app: AppHandle,
+    settings: Arc<SettingsStore>,
+    receiver: Receiver<SequencerEvent>,
+) {
+    for event in receiver {
+        if let SequencerEvent::Recorded {
+            sound,
+            step,
+            velocity,
+        } = event
+        {
+            settings.lock().sequencer.apply(&SequencerCommand::SetStep {
+                sound,
+                step,
+                velocity,
+            });
+        }
+        let _ = app.emit(SEQUENCER_EVENT, event);
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -26,7 +61,24 @@ pub fn run() {
                 .ok()
                 .map(|dir| dir.join("settings.json"));
             let settings = Arc::new(SettingsStore::load(path));
-            let audio = AudioHandle::start(settings.lock().synth);
+            let (feedback, feedback_receiver) = crossbeam_channel::bounded(FEEDBACK_CAPACITY);
+            // One lock: a second `lock()` in the same expression would deadlock.
+            let setup = {
+                let saved = settings.lock();
+                EngineSetup {
+                    params: saved.synth,
+                    sequencer: saved.sequencer.clone(),
+                    feedback,
+                }
+            };
+            let audio = AudioHandle::start(setup);
+            let forwarder_app = app.handle().clone();
+            let forwarder_settings = settings.clone();
+            thread::Builder::new()
+                .name("sequencer-events".into())
+                .spawn(move || {
+                    forward_sequencer_events(forwarder_app, forwarder_settings, feedback_receiver)
+                })?;
             let connection = MidiConnection::default();
             let last_input = settings.lock().midi_input.clone();
             if let Some(name) = last_input {
@@ -56,6 +108,8 @@ pub fn run() {
             commands::set_mappings,
             commands::get_preset_mappings,
             commands::apply_default_drums_to_pads,
+            commands::sequencer,
+            commands::play_drum,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

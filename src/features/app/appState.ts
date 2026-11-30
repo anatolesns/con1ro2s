@@ -46,11 +46,29 @@ export type Mapping = {
   target: ControlTarget | null;
 };
 
+export type SequencerTrack = {
+  sound: DrumSound;
+  muted: boolean;
+  /** Velocity of each of the 64 steps, 0 when empty. */
+  steps: number[];
+};
+
+export type SequencerSettings = {
+  bpm: number;
+  /** 0.5 is straight, 0.75 is a hard shuffle. */
+  swing: number;
+  /** In steps (16ths), a whole number of bars. */
+  length: number;
+  metronome: boolean;
+  tracks: SequencerTrack[];
+};
+
 export type Settings = {
   version: number;
   keyboard: KeyboardSettings;
   synth: SynthParams;
   mappings: Mapping[];
+  sequencer: SequencerSettings;
   midiInput: string | null;
 };
 
