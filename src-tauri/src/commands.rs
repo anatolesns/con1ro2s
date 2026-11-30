@@ -7,7 +7,7 @@ use crate::{
     audio::AudioHandle,
     mapping::Mapping,
     midi_input::{self, MidiConnection},
-    presets::launchkey_mini,
+    presets::{apply_default_drums, launchkey_mini},
     settings::{KeyboardSettings, Settings, SettingsStore},
     synth::SynthMessage,
     synth_params::SynthParam,
@@ -91,4 +91,16 @@ pub fn set_mappings(mappings: Vec<Mapping>, settings: Store) -> Result<(), Strin
 #[tauri::command]
 pub fn get_preset_mappings() -> Vec<Mapping> {
     launchkey_mini()
+}
+
+/// Puts the default drum back on every pad, other controls are untouched.
+#[tauri::command]
+pub fn apply_default_drums_to_pads(settings: Store) -> Result<Vec<Mapping>, String> {
+    let mappings = {
+        let mut current = settings.lock();
+        apply_default_drums(&mut current.mappings, true);
+        current.mappings.clone()
+    };
+    settings.save()?;
+    Ok(mappings)
 }

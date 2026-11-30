@@ -91,11 +91,70 @@ pub fn launchkey_mini() -> Vec<Mapping> {
     knobs.chain(pads).chain(buttons).collect()
 }
 
+/// Gives each Launchkey pad its default drum. Without `overwrite`, only pads with no action
+/// are changed, so that the user's choices are kept.
+pub fn apply_default_drums(mappings: &mut [Mapping], overwrite: bool) {
+    for mapping in mappings
+        .iter_mut()
+        .filter(|mapping| overwrite || mapping.target.is_none())
+    {
+        let Some(ControlSource::Note {
+            channel: PAD_CHANNEL,
+            note,
+        }) = mapping.source
+        else {
+            continue;
+        };
+        if let Some(&(_, sound)) = PADS.iter().find(|&&(pad_note, _)| pad_note == note) {
+            mapping.target = Some(ControlTarget::Drum { sound });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
     use super::*;
+
+    fn pad(note: u8, target: Option<ControlTarget>) -> Mapping {
+        Mapping {
+            id: format!("pad-{note}"),
+            label: format!("Pad {note}"),
+            source: Some(ControlSource::Note {
+                channel: PAD_CHANNEL,
+                note,
+            }),
+            target,
+        }
+    }
+
+    #[test]
+    fn default_drums_fill_only_free_pads() {
+        let custom = Some(ControlTarget::AllNotesOff);
+        let mut mappings = vec![pad(36, None), pad(37, custom), pad(60, None)];
+        apply_default_drums(&mut mappings, false);
+        assert_eq!(
+            mappings[0].target,
+            Some(ControlTarget::Drum {
+                sound: DrumSound::Kick
+            })
+        );
+        assert_eq!(mappings[1].target, custom);
+        assert_eq!(mappings[2].target, None, "not a Launchkey pad");
+    }
+
+    #[test]
+    fn default_drums_can_overwrite_every_pad() {
+        let mut mappings = vec![pad(37, Some(ControlTarget::AllNotesOff))];
+        apply_default_drums(&mut mappings, true);
+        assert_eq!(
+            mappings[0].target,
+            Some(ControlTarget::Drum {
+                sound: DrumSound::Snare
+            })
+        );
+    }
 
     #[test]
     fn covers_every_control_once() {

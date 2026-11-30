@@ -47,6 +47,7 @@ export type Mapping = {
 };
 
 export type Settings = {
+  version: number;
   keyboard: KeyboardSettings;
   synth: SynthParams;
   mappings: Mapping[];

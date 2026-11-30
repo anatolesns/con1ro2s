@@ -55,6 +55,7 @@ pub fn run() {
             commands::set_keyboard,
             commands::set_mappings,
             commands::get_preset_mappings,
+            commands::apply_default_drums_to_pads,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

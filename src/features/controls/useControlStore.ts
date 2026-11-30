@@ -16,6 +16,7 @@ type ControlStore = {
   setLearningId: (id: string | null) => void;
   receive: (event: MidiEvent) => void;
   resetToPreset: () => void;
+  applyDefaultDrums: () => void;
 };
 
 export const useControlStore = create<ControlStore>()((set, get) => {
@@ -53,6 +54,13 @@ export const useControlStore = create<ControlStore>()((set, get) => {
       if (!learningId || !source) return;
       set({ learningId: null });
       saveMappings(assignSource(get().mappings, learningId, source));
+    },
+    applyDefaultDrums: () => {
+      // The backend updates and saves the mappings itself.
+      invoke<Mapping[]>("apply_default_drums_to_pads").then(
+        (mappings) => set({ mappings }),
+        (error: unknown) => console.error("Could not apply default drums", error),
+      );
     },
     resetToPreset: () => {
       invoke<Mapping[]>("get_preset_mappings").then(saveMappings, (error: unknown) =>

@@ -6,7 +6,15 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{mapping::Mapping, presets::launchkey_mini, synth_params::SynthParams};
+use crate::{
+    mapping::Mapping,
+    presets::{apply_default_drums, launchkey_mini},
+    synth_params::SynthParams,
+};
+
+/// Bumped when new defaults must be merged into older settings files.
+/// 1: pads play drums.
+const SETTINGS_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -30,6 +38,9 @@ impl Default for KeyboardSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// Missing in files written before versioning, hence 0.
+    #[serde(default)]
+    pub version: u32,
     pub keyboard: KeyboardSettings,
     pub synth: SynthParams,
     pub mappings: Vec<Mapping>,
@@ -40,11 +51,22 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            version: SETTINGS_VERSION,
             keyboard: KeyboardSettings::default(),
             synth: SynthParams::default(),
             mappings: launchkey_mini(),
             midi_input: None,
         }
+    }
+}
+
+impl Settings {
+    fn upgrade(mut self) -> Self {
+        if self.version < 1 {
+            apply_default_drums(&mut self.mappings, false);
+        }
+        self.version = SETTINGS_VERSION;
+        self
     }
 }
 
@@ -60,10 +82,11 @@ impl SettingsStore {
             .as_ref()
             .and_then(|path| fs::read_to_string(path).ok())
             .and_then(|json| {
-                serde_json::from_str(&json)
+                serde_json::from_str::<Settings>(&json)
                     .inspect_err(|error| eprintln!("Invalid settings, using defaults: {error}"))
                     .ok()
             })
+            .map(Settings::upgrade)
             .unwrap_or_default();
         Self {
             path,
@@ -118,6 +141,31 @@ mod tests {
         let reloaded = SettingsStore::load(Some(path.clone()));
         assert_eq!(reloaded.lock().keyboard.key_count, 49);
         assert_eq!(reloaded.lock().midi_input.as_deref(), Some("Launchkey"));
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn upgrades_pads_of_old_files_to_drums() {
+        let path = temporary_path("upgrade");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let old = r#"{
+            "mappings": [
+                { "id": "pad-1", "label": "Pad 1", "source": { "kind": "note", "channel": 9, "note": 40 }, "target": null },
+                { "id": "pad-2", "label": "Mon pad", "source": { "kind": "note", "channel": 9, "note": 41 }, "target": { "kind": "allNotesOff" } }
+            ]
+        }"#;
+        fs::write(&path, old).unwrap();
+        let settings = SettingsStore::load(Some(path.clone())).lock().clone();
+        assert_eq!(settings.version, SETTINGS_VERSION);
+        assert!(matches!(
+            settings.mappings[0].target,
+            Some(crate::mapping::ControlTarget::Drum { .. })
+        ));
+        assert_eq!(
+            settings.mappings[1].target,
+            Some(crate::mapping::ControlTarget::AllNotesOff)
+        );
+        assert_eq!(settings.mappings[1].label, "Mon pad");
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 
