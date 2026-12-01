@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     drums::DrumSound,
     midi_event::MidiEvent,
+    presets::default_drum,
     sequencer::{MAX_BPM, MAX_SWING, MIN_BPM, MIN_SWING, SequencerCommand, knob_to_range},
     synth_params::SynthParam,
 };
@@ -122,22 +123,43 @@ fn sequencer_action(action: SequencerAction, value: u8, pressed: bool) -> Mapped
 }
 
 /// Returns `None` when no assigned mapping uses this control, so the event is played as is.
+/// A control listed with no action ("play normally") is played as is; a note on the drum
+/// channel that no control lists plays its default drum.
 pub fn map_event(mappings: &[Mapping], event: MidiEvent) -> Option<MappedAction> {
-    mappings.iter().find_map(|mapping| {
-        let target = mapping.target?;
-        let value = event_value(mapping.source?, event)?;
-        let pressed = value >= 64 || matches!(event, MidiEvent::NoteOn { .. });
-        Some(match target {
-            ControlTarget::Param { param } => {
-                MappedAction::SetParam(param, f32::from(value) / 127.0)
-            }
-            ControlTarget::Drum { sound } if pressed => MappedAction::Drum(sound, value.max(1)),
-            ControlTarget::Sequencer { action } => sequencer_action(action, value, pressed),
-            ControlTarget::Sustain => MappedAction::Sustain(pressed),
-            ControlTarget::AllNotesOff if pressed => MappedAction::AllNotesOff,
-            ControlTarget::AllNotesOff | ControlTarget::Drum { .. } => MappedAction::Nothing,
-        })
-    })
+    let listed = mappings
+        .iter()
+        .find_map(|mapping| Some((mapping.target, event_value(mapping.source?, event)?)));
+    match listed {
+        Some((Some(target), value)) => Some(target_action(target, value, event)),
+        Some((None, _)) => None,
+        None => default_pad_action(event),
+    }
+}
+
+fn default_pad_action(event: MidiEvent) -> Option<MappedAction> {
+    match event {
+        MidiEvent::NoteOn {
+            channel,
+            note,
+            velocity,
+        } => default_drum(channel, note).map(|sound| MappedAction::Drum(sound, velocity)),
+        MidiEvent::NoteOff { channel, note } => {
+            default_drum(channel, note).map(|_| MappedAction::Nothing)
+        }
+        _ => None,
+    }
+}
+
+fn target_action(target: ControlTarget, value: u8, event: MidiEvent) -> MappedAction {
+    let pressed = value >= 64 || matches!(event, MidiEvent::NoteOn { .. });
+    match target {
+        ControlTarget::Param { param } => MappedAction::SetParam(param, f32::from(value) / 127.0),
+        ControlTarget::Drum { sound } if pressed => MappedAction::Drum(sound, value.max(1)),
+        ControlTarget::Sequencer { action } => sequencer_action(action, value, pressed),
+        ControlTarget::Sustain => MappedAction::Sustain(pressed),
+        ControlTarget::AllNotesOff if pressed => MappedAction::AllNotesOff,
+        ControlTarget::AllNotesOff | ControlTarget::Drum { .. } => MappedAction::Nothing,
+    }
 }
 
 #[cfg(test)]
@@ -317,6 +339,38 @@ mod tests {
     fn control_without_target_passes_through() {
         let mappings = [mapping(KNOB, None)];
         assert_eq!(map_event(&mappings, cc(21, 5)), None);
+        // Even a pad: "play normally" was chosen on purpose.
+        let pads = [mapping(PAD, None)];
+        let hit = MidiEvent::NoteOn {
+            channel: 9,
+            note: 36,
+            velocity: 80,
+        };
+        assert_eq!(map_event(&pads, hit), None);
+    }
+
+    #[test]
+    fn unlisted_pads_play_their_default_drum() {
+        let hit = MidiEvent::NoteOn {
+            channel: 9,
+            note: 36,
+            velocity: 80,
+        };
+        assert_eq!(
+            map_event(&[], hit),
+            Some(MappedAction::Drum(DrumSound::Kick, 80))
+        );
+        let release = MidiEvent::NoteOff {
+            channel: 9,
+            note: 36,
+        };
+        assert_eq!(map_event(&[], release), Some(MappedAction::Nothing));
+        let keyboard_note = MidiEvent::NoteOn {
+            channel: 0,
+            note: 36,
+            velocity: 80,
+        };
+        assert_eq!(map_event(&[], keyboard_note), None);
     }
 
     #[test]

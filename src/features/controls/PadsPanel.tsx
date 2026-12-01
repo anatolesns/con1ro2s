@@ -11,9 +11,15 @@ export function PadsPanel() {
 
   if (pads.length === 0)
     return (
-      <p className="py-2 text-sm text-muted-foreground">
-        Aucun pad assigné : ajoute-les dans l'onglet Contrôles avec « Apprendre ».
-      </p>
+      <div className="flex flex-col items-start gap-3 py-2">
+        <p className="m-0 text-sm text-muted-foreground">
+          Les pads jouent la batterie par défaut. Affiche-les pour choisir le son de chacun.
+        </p>
+        <Button variant="outline" size="sm" onClick={applyDefaultDrums}>
+          <DrumIcon />
+          Afficher les pads
+        </Button>
+      </div>
     );
   return (
     <div className="flex flex-col gap-3 py-2">
