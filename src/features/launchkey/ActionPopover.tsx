@@ -6,6 +6,7 @@ import { targetKey } from "@src/features/controls/controls";
 import { useControlStore } from "@src/features/controls/useControlStore";
 import { actionGroups } from "@src/features/launchkey/deviceActions";
 import type { DeviceControl } from "@src/features/launchkey/launchkeyLayout";
+import { useSampleStore } from "@src/features/samples/useSampleStore";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
 
 type ActionPopoverProps = {
@@ -19,6 +20,7 @@ export function ActionPopover({ control, target, children }: ActionPopoverProps)
   const [open, setOpen] = useState(false);
   const setTarget = useControlStore((state) => state.setTarget);
   const audition = useSequencerStore((state) => state.audition);
+  const drumSamples = useSampleStore((state) => state.drumSamples);
   const current = targetKey(target);
 
   const pick = (picked: ControlTarget | null) => {
@@ -33,7 +35,7 @@ export function ActionPopover({ control, target, children }: ActionPopoverProps)
       <PopoverContent className="w-80 p-3">
         <p className="m-0 mb-3 text-sm font-medium">{control.label}</p>
         <div className="flex flex-col gap-3">
-          {actionGroups(control.kind).map((group) => (
+          {actionGroups(control.kind, drumSamples).map((group) => (
             <div key={group.label}>
               <p className="m-0 mb-1 text-[11px] tracking-wide text-muted-foreground uppercase">
                 {group.label}
@@ -46,7 +48,7 @@ export function ActionPopover({ control, target, children }: ActionPopoverProps)
                       key={key}
                       size="sm"
                       variant={key === current ? "default" : "ghost"}
-                      className="h-7 justify-start px-2 text-xs"
+                      className="h-7 justify-start px-2 text-xs transition-none"
                       onClick={() => pick(option.target)}
                     >
                       {option.label}

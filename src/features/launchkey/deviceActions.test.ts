@@ -79,4 +79,11 @@ describe("deviceActions", () => {
     expect(isLaunchkeyPort("Launchkey Mini:Launchkey Mini LK Mini InControl 20:1")).toBe(false);
     expect(isLaunchkeyPort("Midi Through:Midi Through Port-0 14:0")).toBe(false);
   });
+
+  it("offers on pads only the custom sounds that have a file", () => {
+    const drums = (samples: Record<string, string>) =>
+      actionGroups("pad", samples)[0].options.map((option) => option.label);
+    expect(drums({})).not.toContain("Son perso 1");
+    expect(drums({ custom2: "/kits/Vinyl Kick.wav" })).toContain("Vinyl Kick");
+  });
 });

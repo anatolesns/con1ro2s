@@ -21,7 +21,15 @@ export type DrumSound =
   | "shaker"
   | "tambourine"
   | "pedalHat"
-  | "tightSnare";
+  | "tightSnare"
+  | "custom1"
+  | "custom2"
+  | "custom3"
+  | "custom4"
+  | "custom5"
+  | "custom6"
+  | "custom7"
+  | "custom8";
 
 /** Every value is normalized to 0..1. */
 export type SynthParams = Record<SynthParam, number>;
@@ -71,12 +79,24 @@ export type SequencerSettings = {
   tracks: SequencerTrack[];
 };
 
+/** A WAV file played by the keyboard instead of the synth. */
+export type InstrumentSettings = {
+  path: string;
+  /** Note the file was recorded at. */
+  rootNote: number;
+};
+
 export type Settings = {
   version: number;
   keyboard: KeyboardSettings;
   synth: SynthParams;
   mappings: Mapping[];
   sequencer: SequencerSettings;
+  /** WAV files replacing synthesized drums. */
+  drumSamples: Partial<Record<DrumSound, string>>;
+  instrument: InstrumentSettings | null;
+  /** Browsed when adding a track. */
+  samplesFolder: string | null;
   midiInput: string | null;
 };
 

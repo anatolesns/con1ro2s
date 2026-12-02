@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AppState, Settings } from "@src/features/app/appState";
 import { useControlStore } from "@src/features/controls/useControlStore";
 import { useKeyboardStore } from "@src/features/keyboard/useKeyboardStore";
+import { useSampleStore } from "@src/features/samples/useSampleStore";
 import { patternFromSettings } from "@src/features/sequencer/sequencerPattern";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
 import { useSynthStore } from "@src/features/synth/useSynthStore";
@@ -12,11 +13,20 @@ export type AppStatus =
   | { status: "error"; error: string }
   | { status: "ready"; connectedInput: string | null; audioError: string | null };
 
-function hydrateStores({ keyboard, synth, mappings, sequencer }: Settings) {
+function hydrateStores({
+  keyboard,
+  synth,
+  mappings,
+  sequencer,
+  drumSamples,
+  instrument,
+  samplesFolder,
+}: Settings) {
   useKeyboardStore.getState().restore(keyboard);
   useSequencerStore.setState(patternFromSettings(sequencer));
   useSynthStore.setState({ params: synth });
   useControlStore.setState({ mappings });
+  useSampleStore.setState({ drumSamples, instrument, samplesFolder });
 }
 
 /** Loads the saved settings once, before the workspace renders. */

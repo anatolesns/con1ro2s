@@ -6,6 +6,7 @@ mod mapping;
 mod midi_event;
 mod midi_input;
 mod presets;
+mod sample;
 mod sequencer;
 mod settings;
 mod synth;
@@ -19,8 +20,10 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use crate::{
     audio::{AudioHandle, EngineSetup},
     midi_input::MidiConnection,
+    sample::Sample,
     sequencer::{SequencerCommand, SequencerEvent},
-    settings::SettingsStore,
+    settings::{Settings, SettingsStore},
+    synth::SynthMessage,
 };
 
 const SEQUENCER_EVENT: &str = "sequencer";
@@ -73,10 +76,31 @@ fn forward_sequencer_events(
     }
 }
 
+/// Reloads the WAV files chosen in a previous session; missing ones keep the synth.
+fn restore_samples(audio: &AudioHandle, settings: &Settings) {
+    let load = |path| {
+        Sample::load(path)
+            .inspect_err(|error| eprintln!("Could not load sample: {error}"))
+            .ok()
+            .map(Arc::new)
+    };
+    for (&sound, path) in &settings.drum_samples {
+        if let Some(sample) = load(path) {
+            audio.send(SynthMessage::DrumSample(sound, Some(sample)));
+        }
+    }
+    if let Some(instrument) = &settings.instrument
+        && let Some(sample) = load(&instrument.path)
+    {
+        audio.send(SynthMessage::Instrument(Some(sample), instrument.root_note));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let path = app
                 .path()
@@ -95,6 +119,7 @@ pub fn run() {
                 }
             };
             let audio = AudioHandle::start(setup);
+            restore_samples(&audio, &settings.lock());
             let forwarder_app = app.handle().clone();
             let forwarder_settings = settings.clone();
             thread::Builder::new()
@@ -130,6 +155,11 @@ pub fn run() {
             commands::get_preset_mappings,
             commands::sequencer,
             commands::play_drum,
+            commands::set_drum_sample,
+            commands::set_instrument,
+            commands::set_instrument_root,
+            commands::set_samples_folder,
+            commands::list_samples,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

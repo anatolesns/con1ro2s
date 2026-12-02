@@ -1,32 +1,57 @@
-import { RotateCcwIcon, Settings2Icon } from "lucide-react";
+import { Settings2Icon } from "lucide-react";
 import { Button } from "@src/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@src/components/ui/popover";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@src/components/ui/dialog";
 import { Switch } from "@src/components/ui/switch";
-import { useControlStore } from "@src/features/controls/useControlStore";
+import { ResetControlsButton } from "@src/features/app/ResetControlsButton";
+import { SettingsRow } from "@src/features/app/SettingsRow";
+import { SettingsSection } from "@src/features/app/SettingsSection";
 import { useKeyboardStore } from "@src/features/keyboard/useKeyboardStore";
+import { SamplesFolderSetting } from "@src/features/samples/SamplesFolderSetting";
 
 export function SettingsMenu() {
   const keyboardVisible = useKeyboardStore((state) => state.visible);
   const setKeyboardVisible = useKeyboardStore((state) => state.setVisible);
-  const resetToPreset = useControlStore((state) => state.resetToPreset);
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
+    <Dialog>
+      <DialogTrigger asChild>
         <Button variant="outline" size="icon" aria-label="Réglages" title="Réglages">
           <Settings2Icon />
         </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-72 flex-col gap-3 p-3">
-        <label className="flex items-center justify-between gap-3 text-sm">
-          Afficher le clavier
-          <Switch checked={keyboardVisible} onCheckedChange={setKeyboardVisible} />
-        </label>
-        <Button variant="outline" size="sm" onClick={resetToPreset}>
-          <RotateCcwIcon />
-          Remettre les contrôles d'origine
-        </Button>
-      </PopoverContent>
-    </Popover>
+      </DialogTrigger>
+      <DialogContent className="gap-6 sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Réglages</DialogTitle>
+          <DialogDescription>Enregistrés automatiquement.</DialogDescription>
+        </DialogHeader>
+        <SettingsSection title="Affichage">
+          <SettingsRow title="Clavier à l'écran" description="Les touches sous le Launchkey.">
+            <Switch
+              checked={keyboardVisible}
+              onCheckedChange={setKeyboardVisible}
+              aria-label="Afficher le clavier"
+            />
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title="Sons">
+          <SamplesFolderSetting />
+        </SettingsSection>
+        <SettingsSection title="Contrôles">
+          <SettingsRow
+            title="Actions d'origine"
+            description="Chaque potard, pad et bouton reprend son action par défaut."
+          >
+            <ResetControlsButton />
+          </SettingsRow>
+        </SettingsSection>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -112,13 +112,13 @@ export const ROUND_BUTTONS: DeviceControl[] = [
 ];
 
 export const SCENE_BUTTONS: DeviceControl[] = [
-  button(104, "Scène ▲", sequencer("playStop"), ChevronUpIcon),
-  button(105, "Scène ▼", sequencer("record"), ChevronDownIcon),
+  button(104, "Scène haut", sequencer("playStop"), ChevronUpIcon),
+  button(105, "Scène bas", sequencer("record"), ChevronDownIcon),
 ];
 
 export const TRACK_BUTTONS: DeviceControl[] = [
-  button(106, "Piste ◀", sequencer("metronome"), ChevronLeftIcon),
-  button(107, "Piste ▶", sequencer("tapTempo"), ChevronRightIcon),
+  button(106, "Piste gauche", sequencer("metronome"), ChevronLeftIcon),
+  button(107, "Piste droite", sequencer("tapTempo"), ChevronRightIcon),
 ];
 
 /** The Launchkey Mini has 25 keys. */

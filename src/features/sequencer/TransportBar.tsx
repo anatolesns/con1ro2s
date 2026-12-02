@@ -48,7 +48,10 @@ export function TransportBar() {
           aria-label="Enregistrement"
           aria-pressed={recording}
           title="Enregistrer les pads (R)"
-          className={cn(recording && "border-red-500 bg-red-500/20 text-red-400")}
+          className={cn(
+            recording &&
+              "border-red-500 bg-red-500/20 text-red-400 hover:bg-red-500/30 hover:text-red-400 dark:border-red-500 dark:bg-red-500/20 dark:hover:bg-red-500/30",
+          )}
         >
           <CircleIcon
             className={cn(recording && "fill-red-500", recording && playing && "animate-pulse")}
@@ -61,7 +64,10 @@ export function TransportBar() {
           aria-label="Métronome"
           aria-pressed={metronome}
           title="Métronome (M)"
-          className={cn(metronome && "border-sky-400 bg-sky-400/20 text-sky-300")}
+          className={cn(
+            metronome &&
+              "border-sky-400 bg-sky-400/20 text-sky-300 hover:bg-sky-400/30 hover:text-sky-300 dark:border-sky-400 dark:bg-sky-400/20 dark:hover:bg-sky-400/30",
+          )}
         >
           <MetronomeIcon />
         </Button>

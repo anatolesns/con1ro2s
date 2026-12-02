@@ -10,6 +10,7 @@ import {
   SCENE_BUTTONS,
   TRACK_BUTTONS,
 } from "@src/features/launchkey/launchkeyLayout";
+import { InstrumentMenu } from "@src/features/samples/InstrumentMenu";
 
 /** The Launchkey Mini as it sits on the desk: every control shows and edits what it does. */
 export function LaunchkeyDevice() {
@@ -22,6 +23,7 @@ export function LaunchkeyDevice() {
           <p className="m-0 text-sm font-semibold tracking-tight text-zinc-100">
             Launchkey <span className="font-normal text-zinc-400">Mini</span>
           </p>
+          <InstrumentMenu />
           <div className="grid grid-cols-2 gap-x-1 gap-y-2">
             {[...TRACK_BUTTONS, ...SCENE_BUTTONS].map((control) => (
               <DeviceButton key={control.id} control={control} />

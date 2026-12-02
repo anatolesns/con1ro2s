@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs,
     path::PathBuf,
     sync::{Mutex, MutexGuard, PoisonError},
@@ -7,6 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    drums::DrumSound,
     mapping::Mapping,
     presets::{fill_free_controls, launchkey_mini},
     sequencer::SequencerSettings,
@@ -15,8 +17,8 @@ use crate::{
 
 /// Bumped when new defaults must be merged into older settings files.
 /// 1: pads play drums. 2: buttons and knobs drive the sequencer.
-/// 3: the sequencer lists only some tracks.
-const SETTINGS_VERSION: u32 = 3;
+/// 3: the sequencer lists only some tracks. 4: WAV files only go to custom sounds.
+const SETTINGS_VERSION: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -40,6 +42,15 @@ impl Default for KeyboardSettings {
     }
 }
 
+/// A WAV file played by the keyboard instead of the synth.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstrumentSettings {
+    pub path: PathBuf,
+    /// Note the file was recorded at.
+    pub root_note: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -50,6 +61,11 @@ pub struct Settings {
     pub synth: SynthParams,
     pub mappings: Vec<Mapping>,
     pub sequencer: SequencerSettings,
+    /// WAV files replacing synthesized drums.
+    pub drum_samples: BTreeMap<DrumSound, PathBuf>,
+    pub instrument: Option<InstrumentSettings>,
+    /// Where the user keeps WAV files, browsed when adding a track.
+    pub samples_folder: Option<PathBuf>,
     /// Last connected input, reopened at startup.
     pub midi_input: Option<String>,
 }
@@ -62,6 +78,9 @@ impl Default for Settings {
             synth: SynthParams::default(),
             mappings: launchkey_mini(),
             sequencer: SequencerSettings::default(),
+            drum_samples: BTreeMap::new(),
+            instrument: None,
+            samples_folder: None,
             midi_input: None,
         }
     }
@@ -74,6 +93,9 @@ impl Settings {
         }
         if self.version < 3 {
             self.sequencer.show_essential_tracks();
+        }
+        if self.version < 4 {
+            self.drum_samples.retain(|sound, _| sound.is_custom());
         }
         self.version = SETTINGS_VERSION;
         self
@@ -211,6 +233,23 @@ mod tests {
         assert!(shown(crate::drums::DrumSound::Kick));
         assert!(shown(crate::drums::DrumSound::Snare));
         assert!(!shown(crate::drums::DrumSound::Cowbell));
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn upgraded_files_keep_only_custom_samples() {
+        let path = temporary_path("samples");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let old = r#"{ "version": 3, "drumSamples": { "snare": "/a.wav", "custom1": "/b.wav" } }"#;
+        fs::write(&path, old).unwrap();
+        let samples = SettingsStore::load(Some(path.clone()))
+            .lock()
+            .drum_samples
+            .clone();
+        assert_eq!(
+            samples,
+            BTreeMap::from([(DrumSound::Custom1, PathBuf::from("/b.wav"))])
+        );
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

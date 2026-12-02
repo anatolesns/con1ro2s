@@ -53,7 +53,31 @@ export const DRUM_SOUND_LABELS: Record<DrumSound, string> = {
   tambourine: "Tambourin",
   pedalHat: "Charleston pédale",
   tightSnare: "Caisse claire sèche",
+  custom1: "Son perso 1",
+  custom2: "Son perso 2",
+  custom3: "Son perso 3",
+  custom4: "Son perso 4",
+  custom5: "Son perso 5",
+  custom6: "Son perso 6",
+  custom7: "Son perso 7",
+  custom8: "Son perso 8",
 };
+
+/** Slots for the user's WAV files, after the built-in sounds. */
+export const CUSTOM_SOUNDS: DrumSound[] = [
+  "custom1",
+  "custom2",
+  "custom3",
+  "custom4",
+  "custom5",
+  "custom6",
+  "custom7",
+  "custom8",
+];
+
+export function isCustomSound(sound: DrumSound) {
+  return CUSTOM_SOUNDS.includes(sound);
+}
 
 export const SEQUENCER_ACTION_LABELS: Record<SequencerAction, string> = {
   playStop: "Lecture / Stop",

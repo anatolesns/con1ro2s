@@ -1,8 +1,9 @@
-use std::f32::consts::TAU;
+use std::{f32::consts::TAU, sync::Arc};
 
 use crate::{
     drums::{DrumKit, DrumSound},
     midi_event::MidiEvent,
+    sample::Sample,
     sequencer::SequencerCommand,
     synth_params::{SynthParam, SynthParams, param_seconds},
 };
@@ -18,6 +19,10 @@ pub enum SynthMessage {
     Midi(MidiEvent),
     Param(SynthParam, f32),
     Drum(DrumSound, u8),
+    DrumSample(DrumSound, Option<Arc<Sample>>),
+    /// The keyboard plays this WAV, recorded at the given note, instead of the synth.
+    Instrument(Option<Arc<Sample>>, u8),
+    RootNote(u8),
     AllNotesOff,
     /// Handled by the engine, which owns the sequencer.
     Sequencer(SequencerCommand),
@@ -39,6 +44,8 @@ struct Voice {
     stage: Stage,
     level: f32,
     phase: f32,
+    /// Playhead in the instrument's frames.
+    position: f32,
     started_at: u64,
     held_by_pedal: bool,
 }
@@ -51,6 +58,7 @@ impl Voice {
         stage: Stage::Idle,
         level: 0.0,
         phase: 0.0,
+        position: 0.0,
         started_at: 0,
         held_by_pedal: false,
     };
@@ -69,6 +77,8 @@ pub struct Synth {
     bend_ratio: f32,
     params: SynthParams,
     drums: DrumKit,
+    instrument: Option<Arc<Sample>>,
+    root_note: u8,
     attack_step: f32,
     decay_factor: f32,
     release_factor: f32,
@@ -88,6 +98,8 @@ impl Synth {
             bend_ratio: 1.0,
             params,
             drums: DrumKit::new(sample_rate),
+            instrument: None,
+            root_note: 60,
             attack_step: 0.0,
             decay_factor: 0.0,
             release_factor: 0.0,
@@ -110,6 +122,15 @@ impl Synth {
                 self.update_envelope();
             }
             SynthMessage::Drum(sound, velocity) => self.drums.trigger(sound, velocity),
+            SynthMessage::DrumSample(sound, sample) => self.drums.set_sample(sound, sample),
+            SynthMessage::Instrument(sample, root_note) => {
+                for voice in &mut self.voices {
+                    voice.stage = Stage::Idle;
+                }
+                self.instrument = sample;
+                self.root_note = root_note;
+            }
+            SynthMessage::RootNote(root_note) => self.root_note = root_note,
             SynthMessage::Sequencer(_) => {}
             SynthMessage::AllNotesOff => {
                 self.drums.stop_all();
@@ -166,6 +187,9 @@ impl Synth {
             voice.phase = 0.0;
             voice.level = 0.0;
         }
+        if voice.stage == Stage::Idle || self.instrument.is_some() {
+            voice.position = 0.0;
+        }
         voice.note = note;
         voice.frequency = note_frequency(note);
         voice.velocity_gain = (f32::from(velocity) / 127.0).powf(1.5);
@@ -207,6 +231,11 @@ impl Synth {
         let brightness = self.params.brightness;
         let harmonics = [0.6 * brightness, 0.35 * brightness, 0.2 * brightness];
         let normalization = 1.0 / (1.0 + harmonics.iter().sum::<f32>());
+        let instrument = self.instrument.as_deref();
+        // A sample plays its recorded note at its own rate.
+        let rate = instrument.map_or(1.0, |sample| {
+            sample.sample_rate() / note_frequency(self.root_note)
+        });
         for voice in self
             .voices
             .iter_mut()
@@ -222,6 +251,8 @@ impl Synth {
                             voice.stage = Stage::Decay;
                         }
                     }
+                    // A sample carries its own decay.
+                    Stage::Decay if instrument.is_some() => {}
                     Stage::Decay => voice.level *= self.decay_factor,
                     Stage::Release => voice.level *= self.release_factor,
                     Stage::Idle => break,
@@ -230,14 +261,30 @@ impl Synth {
                     voice.stage = Stage::Idle;
                     break;
                 }
-                let angle = voice.phase * TAU;
-                let wave = (angle.sin()
-                    + harmonics[0] * (2.0 * angle).sin()
-                    + harmonics[1] * (3.0 * angle).sin()
-                    + harmonics[2] * (4.0 * angle).sin())
-                    * normalization;
+                let wave = match instrument {
+                    Some(instrument) => instrument.at(voice.position),
+                    None => {
+                        let angle = voice.phase * TAU;
+                        (angle.sin()
+                            + harmonics[0] * (2.0 * angle).sin()
+                            + harmonics[1] * (3.0 * angle).sin()
+                            + harmonics[2] * (4.0 * angle).sin())
+                            * normalization
+                    }
+                };
                 *sample += wave * voice.level * voice.velocity_gain;
-                voice.phase = (voice.phase + increment).fract();
+                match instrument {
+                    Some(instrument) => {
+                        match instrument.advance(voice.position, increment * rate, true) {
+                            Some(position) => voice.position = position,
+                            None => {
+                                voice.stage = Stage::Idle;
+                                break;
+                            }
+                        }
+                    }
+                    None => voice.phase = (voice.phase + increment).fract(),
+                }
             }
         }
         self.drums.render_add(output, self.params.drums);
@@ -374,6 +421,46 @@ mod tests {
         assert_eq!(notes.len(), MAX_VOICES);
         assert!(!notes.contains(&0));
         assert!(notes.contains(&(MAX_VOICES as u8)));
+    }
+
+    fn instrument(frames: &[i16], root_note: u8) -> SynthMessage {
+        let bytes = crate::sample::tests::wav(1, frames, None);
+        let sample = Sample::load_bytes(&bytes).unwrap();
+        SynthMessage::Instrument(Some(Arc::new(sample)), root_note)
+    }
+
+    #[test]
+    fn instrument_plays_its_root_note_at_the_recorded_speed() {
+        let mut synth = Synth::new(RATE, SynthParams::default());
+        // 2400 frames at 24 kHz last 0.1 s.
+        synth.handle(instrument(&[16_000; 2_400], 60));
+        synth.handle(note_on(60));
+        render_seconds(&mut synth, 0.09);
+        assert_eq!(synth.active_notes(), vec![60]);
+        render_seconds(&mut synth, 0.02);
+        assert!(synth.active_notes().is_empty());
+    }
+
+    #[test]
+    fn instrument_is_transposed_an_octave_up() {
+        let mut synth = Synth::new(RATE, SynthParams::default());
+        // Twice as fast: 0.05 s.
+        synth.handle(instrument(&[16_000; 2_400], 60));
+        synth.handle(note_on(72));
+        render_seconds(&mut synth, 0.04);
+        assert_eq!(synth.active_notes(), vec![72]);
+        render_seconds(&mut synth, 0.02);
+        assert!(synth.active_notes().is_empty());
+    }
+
+    #[test]
+    fn instrument_holds_its_level_while_the_key_is_down() {
+        let mut synth = Synth::new(RATE, SynthParams::default());
+        synth.handle(SynthMessage::Param(SynthParam::Decay, 0.0));
+        synth.handle(instrument(&[16_000; 48_000], 60));
+        synth.handle(note_on(60));
+        render_seconds(&mut synth, 1.0);
+        assert!(render_seconds(&mut synth, 0.1) > 0.1);
     }
 
     #[test]

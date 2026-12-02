@@ -7,10 +7,12 @@ import type {
 } from "@src/features/app/appState";
 import {
   DRUM_SOUND_LABELS,
+  isCustomSound,
   SEQUENCER_ACTION_LABELS,
   sourceKey,
 } from "@src/features/controls/controls";
 import type { ControlKind, DeviceControl } from "@src/features/launchkey/launchkeyLayout";
+import { fileName } from "@src/features/samples/fileName";
 import { SYNTH_PARAM_LABELS } from "@src/features/synth/synthParams";
 
 export type ActionOption = { label: string; target: ControlTarget | null };
@@ -34,8 +36,14 @@ const playing: ActionGroup = {
   ],
 };
 
-/** What each kind of control can do: knobs turn, buttons and pads are hit. */
-export function actionGroups(kind: ControlKind): ActionGroup[] {
+/**
+ * What each kind of control can do: knobs turn, buttons and pads are hit.
+ * Pads also offer the custom sounds that have a WAV file.
+ */
+export function actionGroups(
+  kind: ControlKind,
+  drumSamples: Partial<Record<DrumSound, string>> = {},
+): ActionGroup[] {
   switch (kind) {
     case "knob":
       return [
@@ -59,10 +67,12 @@ export function actionGroups(kind: ControlKind): ActionGroup[] {
       return [
         {
           label: "Batterie",
-          options: DRUM_SOUNDS.map((sound) => ({
-            label: DRUM_SOUND_LABELS[sound],
-            target: { kind: "drum", sound },
-          })),
+          options: DRUM_SOUNDS.flatMap((sound) => {
+            const path = drumSamples[sound];
+            if (isCustomSound(sound) && !path) return [];
+            const label = path ? fileName(path) : DRUM_SOUND_LABELS[sound];
+            return [{ label, target: { kind: "drum", sound } }];
+          }),
         },
         { label: "Séquenceur", options: sequencer(TRIGGERS) },
         playing,
@@ -119,6 +129,14 @@ const SHORT_DRUMS: Record<DrumSound, string> = {
   tambourine: "Tambourin",
   pedalHat: "Charley p.",
   tightSnare: "Caisse sèche",
+  custom1: "Perso 1",
+  custom2: "Perso 2",
+  custom3: "Perso 3",
+  custom4: "Perso 4",
+  custom5: "Perso 5",
+  custom6: "Perso 6",
+  custom7: "Perso 7",
+  custom8: "Perso 8",
 };
 
 /** Label printed under a control on the device view. */

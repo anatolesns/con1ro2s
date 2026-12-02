@@ -1,13 +1,15 @@
-use std::f32::consts::TAU;
+use std::{f32::consts::TAU, sync::Arc};
 
 use serde::{Deserialize, Serialize};
+
+use crate::sample::Sample;
 
 const MAX_DRUM_VOICES: usize = 16;
 const SILENCE: f32 = 0.0005;
 /// Fade applied to an open hi-hat cut by a closed one.
 const CHOKE_SECONDS: f32 = 0.01;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DrumSound {
     Kick,
@@ -28,11 +30,20 @@ pub enum DrumSound {
     Tambourine,
     PedalHat,
     TightSnare,
+    /// Slots for the user's own WAV files, silent until one is loaded.
+    Custom1,
+    Custom2,
+    Custom3,
+    Custom4,
+    Custom5,
+    Custom6,
+    Custom7,
+    Custom8,
 }
 
 impl DrumSound {
     /// Every sound, in the order of the sequencer tracks.
-    pub const ALL: [DrumSound; 18] = [
+    pub const ALL: [DrumSound; 26] = [
         DrumSound::Kick,
         DrumSound::Kick808,
         DrumSound::Snare,
@@ -51,7 +62,19 @@ impl DrumSound {
         DrumSound::Tambourine,
         DrumSound::PedalHat,
         DrumSound::TightSnare,
+        DrumSound::Custom1,
+        DrumSound::Custom2,
+        DrumSound::Custom3,
+        DrumSound::Custom4,
+        DrumSound::Custom5,
+        DrumSound::Custom6,
+        DrumSound::Custom7,
+        DrumSound::Custom8,
     ];
+
+    pub fn is_custom(self) -> bool {
+        self >= DrumSound::Custom1
+    }
 
     pub fn index(self) -> usize {
         self as usize
@@ -311,6 +334,8 @@ fn recipe(sound: DrumSound) -> Recipe {
             None,
             1.0,
         ),
+        // Custom slots only play their WAV file.
+        _ => ([None, None], None, None, 1.0),
     };
     Recipe {
         tones,
@@ -324,6 +349,9 @@ fn recipe(sound: DrumSound) -> Recipe {
 struct DrumVoice {
     sound: DrumSound,
     recipe: Recipe,
+    /// Plays the kit's WAV for this sound instead of the recipe.
+    sampled: bool,
+    position: f32,
     active: bool,
     /// Seconds since the hit.
     time: f32,
@@ -345,6 +373,8 @@ impl DrumVoice {
             metal: None,
             drive: 1.0,
         },
+        sampled: false,
+        position: 0.0,
         active: false,
         time: 0.0,
         phases: [0.0; 2],
@@ -357,6 +387,106 @@ impl DrumVoice {
     };
 }
 
+/// Adds a synthesized hit to `output`, returning the choke fade reached.
+fn render_recipe(
+    voice: &mut DrumVoice,
+    output: &mut [f32],
+    gain: f32,
+    step: f32,
+    noise_seed: &mut u32,
+) -> f32 {
+    let mut fade = 1.0;
+    for sample in output.iter_mut() {
+        let t = voice.time;
+        let mut value = 0.0;
+        let mut level: f32 = 0.0;
+        for (tone, phase) in voice.recipe.tones.iter().zip(voice.phases.iter_mut()) {
+            let Some(tone) = tone else { continue };
+            let envelope = (-t / tone.decay).exp();
+            let frequency = tone.end + (tone.start - tone.end) * (-t / tone.sweep).exp();
+            value += (*phase * TAU).sin() * envelope * tone.gain;
+            level = level.max(envelope);
+            *phase = (*phase + frequency * step).fract();
+        }
+        if let Some(noise) = voice.recipe.noise {
+            // Bursts 10 ms apart, the last one rings with the full decay.
+            let burst_length = 0.01;
+            let last_burst = f32::from(noise.bursts - 1) * burst_length;
+            let since_burst = if t < last_burst {
+                t % burst_length
+            } else {
+                t - last_burst
+            };
+            let attack = if noise.attack > 0.0 {
+                (t / noise.attack).min(1.0)
+            } else {
+                1.0
+            };
+            let envelope = attack * (-since_burst / noise.decay).exp();
+            *noise_seed ^= *noise_seed << 13;
+            *noise_seed ^= *noise_seed >> 17;
+            *noise_seed ^= *noise_seed << 5;
+            let white = *noise_seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
+            value += voice.noise_filter.process(white) * envelope * noise.gain;
+            level = level.max(if t < last_burst.max(noise.attack) {
+                1.0
+            } else {
+                envelope
+            });
+        }
+        if let Some(metal) = voice.recipe.metal {
+            let mut squares = 0.0;
+            for (phase, frequency) in voice.metal_phases.iter_mut().zip(METAL_FREQUENCIES) {
+                squares += if *phase < 0.5 { 1.0 } else { -1.0 };
+                *phase = (*phase + frequency * step).fract();
+            }
+            let envelope = (-t / metal.decay).exp();
+            value += voice.metal_filter.process(squares / 6.0) * envelope * metal.gain;
+            level = level.max(envelope);
+        }
+        if voice.recipe.drive > 1.0 {
+            value = (value * voice.recipe.drive).tanh();
+        }
+        fade *= voice.choke;
+        *sample += value * voice.gain * fade * gain;
+        voice.time += step;
+        if level * fade < SILENCE {
+            voice.active = false;
+            break;
+        }
+    }
+    fade
+}
+
+/// Adds a sampled hit to `output`, returning the choke fade reached.
+fn render_sample(
+    voice: &mut DrumVoice,
+    sample: Option<&Sample>,
+    output: &mut [f32],
+    gain: f32,
+    sample_rate: f32,
+) -> f32 {
+    let mut fade = 1.0;
+    let Some(sample) = sample else {
+        voice.active = false;
+        return fade;
+    };
+    let step = sample.sample_rate() / sample_rate;
+    for value in output.iter_mut() {
+        fade *= voice.choke;
+        *value += sample.at(voice.position) * voice.gain * fade * gain;
+        // One-shots ignore loop points.
+        match sample.advance(voice.position, step, false) {
+            Some(position) if fade >= SILENCE => voice.position = position,
+            _ => {
+                voice.active = false;
+                break;
+            }
+        }
+    }
+    fade
+}
+
 /// Synthesized drum machine, allocation-free once built.
 pub struct DrumKit {
     sample_rate: f32,
@@ -364,6 +494,8 @@ pub struct DrumKit {
     hit_counter: u64,
     noise_seed: u32,
     choke_factor: f32,
+    /// WAV files replacing the synthesized sounds, by `DrumSound::index`.
+    samples: [Option<Arc<Sample>>; DrumSound::ALL.len()],
 }
 
 impl DrumKit {
@@ -374,11 +506,20 @@ impl DrumKit {
             hit_counter: 0,
             noise_seed: 0x1234_5678,
             choke_factor: SILENCE.powf(1.0 / (CHOKE_SECONDS * sample_rate)),
+            samples: Default::default(),
         }
     }
 
+    pub fn set_sample(&mut self, sound: DrumSound, sample: Option<Arc<Sample>>) {
+        for voice in self.voices.iter_mut().filter(|voice| voice.sound == sound) {
+            voice.active = false;
+        }
+        self.samples[sound.index()] = sample;
+    }
+
     pub fn trigger(&mut self, sound: DrumSound, velocity: u8) {
-        self.start_voice(sound, recipe(sound), velocity);
+        let sampled = self.samples[sound.index()].is_some();
+        self.start_voice(sound, recipe(sound), sampled, velocity);
     }
 
     /// Metronome tick, higher on the first beat of a bar; `volume` is 0..=1.
@@ -392,11 +533,11 @@ impl DrumKit {
         };
         let velocity = if accent { 127.0 } else { 90.0 } * volume.clamp(0.0, 1.0);
         if velocity >= 1.0 {
-            self.start_voice(DrumSound::Clave, click, velocity as u8);
+            self.start_voice(DrumSound::Clave, click, false, velocity as u8);
         }
     }
 
-    fn start_voice(&mut self, sound: DrumSound, recipe: Recipe, velocity: u8) {
+    fn start_voice(&mut self, sound: DrumSound, recipe: Recipe, sampled: bool, velocity: u8) {
         if matches!(sound, DrumSound::ClosedHat | DrumSound::PedalHat) {
             for voice in self
                 .voices
@@ -426,6 +567,7 @@ impl DrumKit {
             noise_filter: filter(recipe.noise.map(|noise| noise.cutoff)),
             metal_filter: filter(recipe.metal.map(|metal| metal.cutoff)),
             recipe,
+            sampled,
             active: true,
             gain: (f32::from(velocity) / 127.0).powf(1.2),
             started_at: self.hit_counter,
@@ -443,66 +585,12 @@ impl DrumKit {
     pub fn render_add(&mut self, output: &mut [f32], gain: f32) {
         let step = 1.0 / self.sample_rate;
         for voice in self.voices.iter_mut().filter(|voice| voice.active) {
-            let mut fade = 1.0;
-            for sample in output.iter_mut() {
-                let t = voice.time;
-                let mut value = 0.0;
-                let mut level: f32 = 0.0;
-                for (tone, phase) in voice.recipe.tones.iter().zip(voice.phases.iter_mut()) {
-                    let Some(tone) = tone else { continue };
-                    let envelope = (-t / tone.decay).exp();
-                    let frequency = tone.end + (tone.start - tone.end) * (-t / tone.sweep).exp();
-                    value += (*phase * TAU).sin() * envelope * tone.gain;
-                    level = level.max(envelope);
-                    *phase = (*phase + frequency * step).fract();
-                }
-                if let Some(noise) = voice.recipe.noise {
-                    // Bursts 10 ms apart, the last one rings with the full decay.
-                    let burst_length = 0.01;
-                    let last_burst = f32::from(noise.bursts - 1) * burst_length;
-                    let since_burst = if t < last_burst {
-                        t % burst_length
-                    } else {
-                        t - last_burst
-                    };
-                    let attack = if noise.attack > 0.0 {
-                        (t / noise.attack).min(1.0)
-                    } else {
-                        1.0
-                    };
-                    let envelope = attack * (-since_burst / noise.decay).exp();
-                    self.noise_seed ^= self.noise_seed << 13;
-                    self.noise_seed ^= self.noise_seed >> 17;
-                    self.noise_seed ^= self.noise_seed << 5;
-                    let white = self.noise_seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
-                    value += voice.noise_filter.process(white) * envelope * noise.gain;
-                    level = level.max(if t < last_burst.max(noise.attack) {
-                        1.0
-                    } else {
-                        envelope
-                    });
-                }
-                if let Some(metal) = voice.recipe.metal {
-                    let mut squares = 0.0;
-                    for (phase, frequency) in voice.metal_phases.iter_mut().zip(METAL_FREQUENCIES) {
-                        squares += if *phase < 0.5 { 1.0 } else { -1.0 };
-                        *phase = (*phase + frequency * step).fract();
-                    }
-                    let envelope = (-t / metal.decay).exp();
-                    value += voice.metal_filter.process(squares / 6.0) * envelope * metal.gain;
-                    level = level.max(envelope);
-                }
-                if voice.recipe.drive > 1.0 {
-                    value = (value * voice.recipe.drive).tanh();
-                }
-                fade *= voice.choke;
-                *sample += value * voice.gain * fade * gain;
-                voice.time += step;
-                if level * fade < SILENCE {
-                    voice.active = false;
-                    break;
-                }
-            }
+            let fade = if voice.sampled {
+                let sample = self.samples[voice.sound.index()].as_deref();
+                render_sample(voice, sample, output, gain, self.sample_rate)
+            } else {
+                render_recipe(voice, output, gain, step, &mut self.noise_seed)
+            };
             if voice.active && voice.choke < 1.0 {
                 // Keep fading across buffers.
                 voice.gain *= fade;
@@ -539,7 +627,10 @@ mod tests {
 
     #[test]
     fn every_sound_is_audible_then_stops() {
-        for sound in DrumSound::ALL {
+        for sound in DrumSound::ALL
+            .into_iter()
+            .filter(|sound| !sound.is_custom())
+        {
             let mut kit = DrumKit::new(RATE);
             kit.trigger(sound, 127);
             let peak = render(&mut kit, 0.1);
@@ -595,6 +686,29 @@ mod tests {
             kit.trigger(DrumSound::Crash, 100);
         }
         assert_eq!(kit.active_count(), MAX_DRUM_VOICES);
+    }
+
+    #[test]
+    fn plays_a_loaded_sample_until_its_end() {
+        let bytes = crate::sample::tests::wav(1, &[16_000; 2_400], None);
+        let sample = Sample::load_bytes(&bytes).unwrap();
+        let mut kit = DrumKit::new(RATE);
+        kit.set_sample(DrumSound::Snare, Some(Arc::new(sample)));
+        kit.trigger(DrumSound::Snare, 127);
+        // 2400 frames at 24 kHz last 0.1 s at 48 kHz.
+        assert!((render(&mut kit, 0.05) - 1.0).abs() < 1e-3);
+        render(&mut kit, 0.06);
+        assert_eq!(kit.active_count(), 0);
+        kit.set_sample(DrumSound::Snare, None);
+        kit.trigger(DrumSound::Snare, 127);
+        assert!(render(&mut kit, 0.2) < 1.0);
+    }
+
+    #[test]
+    fn custom_slots_are_silent_without_a_file() {
+        let mut kit = DrumKit::new(RATE);
+        kit.trigger(DrumSound::Custom3, 127);
+        assert_eq!(render(&mut kit, 0.05), 0.0);
     }
 
     #[test]

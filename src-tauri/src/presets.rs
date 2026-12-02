@@ -57,10 +57,10 @@ const GENERAL_MIDI_DRUMS: [(u8, DrumSound); 24] = [
     (75, DrumSound::Clave),
 ];
 const BUTTONS: [(u8, &str); 6] = [
-    (104, "Scène ▲"),
-    (105, "Scène ▼"),
-    (106, "Piste ◀"),
-    (107, "Piste ▶"),
+    (104, "Scène haut"),
+    (105, "Scène bas"),
+    (106, "Piste gauche"),
+    (107, "Piste droite"),
     (108, "Bouton rond haut"),
     (109, "Bouton rond bas"),
 ];

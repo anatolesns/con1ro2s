@@ -5,6 +5,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* One turn backwards, for a reset. */
+  --animate-rewind: rewind 0.6s ease-out;
+  @keyframes rewind {
+    to {
+      transform: rotate(-360deg);
+    }
+  }
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -120,5 +127,10 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Tailwind v4 leaves buttons with the default arrow. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
 }

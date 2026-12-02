@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -9,8 +9,9 @@ use crate::{
     mapping::Mapping,
     midi_input::{self, MidiConnection},
     presets::launchkey_mini,
+    sample::{Sample, list_wav_files},
     sequencer::SequencerCommand,
-    settings::{KeyboardSettings, Settings, SettingsStore},
+    settings::{InstrumentSettings, KeyboardSettings, Settings, SettingsStore},
     synth::SynthMessage,
 };
 
@@ -101,4 +102,75 @@ pub fn sequencer(
 #[tauri::command]
 pub fn play_drum(sound: DrumSound, velocity: u8, audio: State<AudioHandle>) {
     audio.send(SynthMessage::Drum(sound, velocity));
+}
+
+/// Replaces a drum by a WAV file, or brings back the synthesized one.
+#[tauri::command]
+pub async fn set_drum_sample(
+    sound: DrumSound,
+    path: Option<PathBuf>,
+    audio: State<'_, AudioHandle>,
+    settings: Store<'_>,
+) -> Result<(), String> {
+    let sample = path.as_deref().map(Sample::load).transpose()?;
+    audio.send(SynthMessage::DrumSample(sound, sample.map(Arc::new)));
+    {
+        let mut saved = settings.lock();
+        match path {
+            Some(path) => saved.drum_samples.insert(sound, path),
+            None => saved.drum_samples.remove(&sound),
+        };
+    }
+    settings.save()
+}
+
+/// Plays a WAV file on the keyboard, or the synth again; returns the root note found.
+#[tauri::command]
+pub async fn set_instrument(
+    path: Option<PathBuf>,
+    audio: State<'_, AudioHandle>,
+    settings: Store<'_>,
+) -> Result<Option<InstrumentSettings>, String> {
+    let instrument = match path {
+        Some(path) => {
+            let sample = Sample::load(&path)?;
+            // Middle C when the file does not say.
+            let root_note = sample.root_note.unwrap_or(60);
+            audio.send(SynthMessage::Instrument(Some(Arc::new(sample)), root_note));
+            Some(InstrumentSettings { path, root_note })
+        }
+        None => {
+            audio.send(SynthMessage::Instrument(None, 60));
+            None
+        }
+    };
+    settings.lock().instrument = instrument.clone();
+    settings.save()?;
+    Ok(instrument)
+}
+
+#[tauri::command]
+pub fn set_instrument_root(
+    root_note: u8,
+    audio: State<AudioHandle>,
+    settings: Store,
+) -> Result<(), String> {
+    audio.send(SynthMessage::RootNote(root_note));
+    if let Some(instrument) = &mut settings.lock().instrument {
+        instrument.root_note = root_note;
+    }
+    settings.save()
+}
+
+#[tauri::command]
+pub fn set_samples_folder(path: Option<PathBuf>, settings: Store) -> Result<(), String> {
+    settings.lock().samples_folder = path;
+    settings.save()
+}
+
+/// WAV files of the samples folder, empty when none is chosen.
+#[tauri::command]
+pub async fn list_samples(settings: Store<'_>) -> Result<Vec<PathBuf>, String> {
+    let folder = settings.lock().samples_folder.clone();
+    folder.map_or(Ok(Vec::new()), |folder| list_wav_files(&folder))
 }
