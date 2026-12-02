@@ -1,6 +1,7 @@
 import { cn } from "@src/lib/utils";
 import { ActionPopover } from "@src/features/launchkey/ActionPopover";
 import { shortLabel } from "@src/features/launchkey/deviceActions";
+import { padVariants } from "@src/features/launchkey/deviceVariants";
 import type { DeviceControl } from "@src/features/launchkey/launchkeyLayout";
 import { useDeviceControl, useToggleLight } from "@src/features/launchkey/useDeviceControl";
 import { useSampleStore } from "@src/features/samples/useSampleStore";
@@ -18,12 +19,7 @@ export function DevicePad({ control }: { control: DeviceControl }) {
       <button
         type="button"
         aria-label={`${control.label} : ${label}`}
-        className={cn(
-          "relative flex h-14 min-w-0 items-end overflow-hidden rounded-md border border-zinc-700 bg-zinc-800 p-1.5 text-left outline-none hover:border-zinc-500 focus-visible:ring-2 focus-visible:ring-ring",
-          light === "play" && "border-emerald-400",
-          light === "record" && "border-red-500",
-          light === "metronome" && "border-sky-400",
-        )}
+        className={cn(padVariants({ light }))}
       >
         <span
           className="pointer-events-none absolute inset-0 bg-sky-400 transition-opacity duration-100"

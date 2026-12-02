@@ -1,5 +1,6 @@
 import { ActionPopover } from "@src/features/launchkey/ActionPopover";
 import { shortLabel } from "@src/features/launchkey/deviceActions";
+import { controlArea } from "@src/features/launchkey/deviceVariants";
 import { knobAngle, knobArcPath } from "@src/features/launchkey/knobArc";
 import type { DeviceControl } from "@src/features/launchkey/launchkeyLayout";
 import { useDeviceControl, useTargetLevel } from "@src/features/launchkey/useDeviceControl";
@@ -16,7 +17,7 @@ export function DeviceKnob({ control }: { control: DeviceControl }) {
       <button
         type="button"
         aria-label={`${control.label} : ${label}`}
-        className="flex min-w-0 flex-col items-center gap-1 rounded-lg p-1.5 outline-none hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-ring"
+        className={controlArea({ size: "knob" })}
       >
         <svg viewBox="0 0 40 40" className="size-12" aria-hidden>
           <path

@@ -14,6 +14,7 @@ import {
   barsOf,
   BEATS_PER_BAR_OPTIONS,
 } from "@src/features/sequencer/sequencerPattern";
+import { toggleOn } from "@src/features/sequencer/sequencerVariants";
 import { TempoControl } from "@src/features/sequencer/TempoControl";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
 
@@ -48,10 +49,7 @@ export function TransportBar() {
           aria-label="Enregistrement"
           aria-pressed={recording}
           title="Enregistrer les pads (R)"
-          className={cn(
-            recording &&
-              "border-red-500 bg-red-500/20 text-red-400 hover:bg-red-500/30 hover:text-red-400 dark:border-red-500 dark:bg-red-500/20 dark:hover:bg-red-500/30",
-          )}
+          className={cn(recording && toggleOn({ tone: "record" }))}
         >
           <CircleIcon
             className={cn(recording && "fill-red-500", recording && playing && "animate-pulse")}
@@ -64,10 +62,7 @@ export function TransportBar() {
           aria-label="Métronome"
           aria-pressed={metronome}
           title="Métronome (M)"
-          className={cn(
-            metronome &&
-              "border-sky-400 bg-sky-400/20 text-sky-300 hover:bg-sky-400/30 hover:text-sky-300 dark:border-sky-400 dark:bg-sky-400/20 dark:hover:bg-sky-400/30",
-          )}
+          className={cn(metronome && toggleOn({ tone: "metronome" }))}
         >
           <MetronomeIcon />
         </Button>
