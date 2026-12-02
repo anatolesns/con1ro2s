@@ -22,7 +22,7 @@ export function TempoControl() {
 
   return (
     <div className="flex items-center gap-1">
-      <Button variant="outline" size="icon" onClick={() => setTempo(bpm - 1)} aria-label="Ralentir">
+      <Button variant="outline" size="icon" onClick={() => setTempo(bpm - 1)} aria-label="Slower">
         <MinusIcon />
       </Button>
       <Input
@@ -39,16 +39,11 @@ export function TempoControl() {
           if (event.key === "Enter") setTempo(event.currentTarget.valueAsNumber);
         }}
       />
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={() => setTempo(bpm + 1)}
-        aria-label="Accélérer"
-      >
+      <Button variant="outline" size="icon" onClick={() => setTempo(bpm + 1)} aria-label="Faster">
         <PlusIcon />
       </Button>
       <span className="px-1 text-xs text-muted-foreground">BPM</span>
-      <Button variant="outline" size="sm" onClick={tap} title="Tape en rythme pour régler le tempo">
+      <Button variant="outline" size="sm" onClick={tap} title="Tap in time to set the tempo">
         Tap
       </Button>
     </div>

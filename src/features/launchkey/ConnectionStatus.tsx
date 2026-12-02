@@ -20,9 +20,9 @@ export function ConnectionStatus({ initialInput }: { initialInput: string | null
           connection.status === "error" && "bg-destructive",
         )}
       />
-      {connection.status === "connected" && "Launchkey Mini connecté"}
-      {connection.status === "searching" && "Branche ton Launchkey Mini…"}
-      {connection.status === "error" && `Connexion impossible : ${connection.error}`}
+      {connection.status === "connected" && "Launchkey Mini connected"}
+      {connection.status === "searching" && "Plug in your Launchkey Mini…"}
+      {connection.status === "error" && `Cannot connect: ${connection.error}`}
     </span>
   );
 }

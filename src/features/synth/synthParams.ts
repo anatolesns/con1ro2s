@@ -22,10 +22,10 @@ export function formatParam(param: SynthParam, value: number) {
 
 export const SYNTH_PARAM_LABELS: Record<SynthParam, string> = {
   volume: "Volume",
-  attack: "Attaque",
-  decay: "Déclin",
-  release: "Relâchement",
-  brightness: "Brillance",
-  drums: "Volume batterie",
-  metronome: "Volume métronome",
+  attack: "Attack",
+  decay: "Decay",
+  release: "Release",
+  brightness: "Brightness",
+  drums: "Drums volume",
+  metronome: "Metronome volume",
 };

@@ -29,10 +29,10 @@ const sequencer = (actions: SequencerAction[]): ActionOption[] =>
   }));
 
 const playing: ActionGroup = {
-  label: "Jeu",
+  label: "Playing",
   options: [
-    { label: "Sustain (maintenu)", target: { kind: "sustain" } },
-    { label: "Couper toutes les notes", target: { kind: "allNotesOff" } },
+    { label: "Sustain (held)", target: { kind: "sustain" } },
+    { label: "Stop all notes", target: { kind: "allNotesOff" } },
   ],
 };
 
@@ -48,34 +48,34 @@ export function actionGroups(
     case "knob":
       return [
         {
-          label: "Son",
+          label: "Sound",
           options: PARAMS.map((param) => ({
             label: SYNTH_PARAM_LABELS[param],
             target: { kind: "param", param },
           })),
         },
-        { label: "Séquenceur", options: sequencer(["tempo"]) },
-        { label: "Autre", options: [{ label: "Aucune action", target: null }] },
+        { label: "Sequencer", options: sequencer(["tempo"]) },
+        { label: "Other", options: [{ label: "No action", target: null }] },
       ];
     case "button":
       return [
-        { label: "Séquenceur", options: sequencer(TRIGGERS) },
+        { label: "Sequencer", options: sequencer(TRIGGERS) },
         playing,
-        { label: "Autre", options: [{ label: "Aucune action", target: null }] },
+        { label: "Other", options: [{ label: "No action", target: null }] },
       ];
     case "pad":
       return [
         {
-          label: "Batterie",
+          label: "Drums",
           options: DRUM_SOUNDS.flatMap((sound) => {
             const path = drumSamples[sound];
             if (isCustomSound(sound) && !path) return [];
             return [{ label: drumSoundLabel(sound, path), target: { kind: "drum", sound } }];
           }),
         },
-        { label: "Séquenceur", options: sequencer(TRIGGERS) },
+        { label: "Sequencer", options: sequencer(TRIGGERS) },
         playing,
-        { label: "Autre", options: [{ label: "Note du synthé", target: null }] },
+        { label: "Other", options: [{ label: "Synth note", target: null }] },
       ];
   }
 }
@@ -93,49 +93,49 @@ export function effectiveTarget(mapping: Mapping | undefined, control: DeviceCon
 
 const SHORT_PARAMS: Record<SynthParam, string> = {
   volume: "Volume",
-  attack: "Attaque",
-  decay: "Déclin",
-  release: "Relâche",
-  brightness: "Brillance",
-  drums: "Vol. batterie",
-  metronome: "Vol. métro",
+  attack: "Attack",
+  decay: "Decay",
+  release: "Release",
+  brightness: "Brightness",
+  drums: "Drums vol.",
+  metronome: "Click vol.",
 };
 
 const SHORT_SEQUENCER: Record<SequencerAction, string> = {
-  playStop: "Lecture",
-  record: "Enreg.",
-  metronome: "Métronome",
+  playStop: "Play",
+  record: "Rec",
+  metronome: "Click",
   tapTempo: "Tap",
   tempo: "Tempo",
 };
 
 const SHORT_DRUMS: Record<DrumSound, string> = {
   kick: "Kick",
-  kick808: "Kick 808",
-  snare: "Caisse cl.",
+  kick808: "808 kick",
+  snare: "Snare",
   clap: "Clap",
   rimshot: "Rim",
-  closedHat: "Charley f.",
-  openHat: "Charley o.",
+  closedHat: "Closed HH",
+  openHat: "Open HH",
   crash: "Crash",
   ride: "Ride",
-  lowTom: "Tom bas",
-  midTom: "Tom mil.",
-  highTom: "Tom haut",
-  cowbell: "Cloche",
+  lowTom: "Low tom",
+  midTom: "Mid tom",
+  highTom: "High tom",
+  cowbell: "Cowbell",
   clave: "Claves",
   shaker: "Shaker",
-  tambourine: "Tambourin",
-  pedalHat: "Charley p.",
-  tightSnare: "Caisse sèche",
-  custom1: "Perso 1",
-  custom2: "Perso 2",
-  custom3: "Perso 3",
-  custom4: "Perso 4",
-  custom5: "Perso 5",
-  custom6: "Perso 6",
-  custom7: "Perso 7",
-  custom8: "Perso 8",
+  tambourine: "Tambourine",
+  pedalHat: "Pedal HH",
+  tightSnare: "Tight snare",
+  custom1: "Custom 1",
+  custom2: "Custom 2",
+  custom3: "Custom 3",
+  custom4: "Custom 4",
+  custom5: "Custom 5",
+  custom6: "Custom 6",
+  custom7: "Custom 7",
+  custom8: "Custom 8",
 };
 
 /** Label printed under a control on the device view; a drum shows its WAV file, if any. */

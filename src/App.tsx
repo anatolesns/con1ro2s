@@ -9,9 +9,9 @@ export function App() {
   if (app.status === "error")
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background text-foreground">
-        <p className="text-sm text-destructive">Impossible de charger les réglages : {app.error}</p>
+        <p className="text-sm text-destructive">Could not load the settings: {app.error}</p>
         <Button variant="outline" onClick={retry}>
-          Réessayer
+          Retry
         </Button>
       </main>
     );

@@ -1,4 +1,5 @@
 import { cn } from "@src/lib/utils";
+import { DrumSoundIcon } from "@src/features/controls/DrumSoundIcon";
 import { ActionPopover } from "@src/features/launchkey/ActionPopover";
 import { shortLabel } from "@src/features/launchkey/deviceActions";
 import { padVariants } from "@src/features/launchkey/deviceVariants";
@@ -25,6 +26,12 @@ export function DevicePad({ control }: { control: DeviceControl }) {
           className="pointer-events-none absolute inset-0 bg-sky-400 transition-opacity duration-100"
           style={{ opacity: value > 0 ? 0.25 + (0.6 * value) / 127 : 0 }}
         />
+        {target?.kind === "drum" && (
+          <DrumSoundIcon
+            sound={target.sound}
+            className="absolute top-1.5 left-1.5 size-4 text-zinc-400"
+          />
+        )}
         <span className="relative truncate text-[11px] leading-tight text-zinc-100">{label}</span>
       </button>
     </ActionPopover>

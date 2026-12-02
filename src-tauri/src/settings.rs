@@ -183,7 +183,7 @@ mod tests {
         let old = r#"{
             "mappings": [
                 { "id": "pad-1", "label": "Pad 1", "source": { "kind": "note", "channel": 9, "note": 40 }, "target": null },
-                { "id": "pad-2", "label": "Mon pad", "source": { "kind": "note", "channel": 9, "note": 41 }, "target": { "kind": "allNotesOff" } }
+                { "id": "pad-2", "label": "My pad", "source": { "kind": "note", "channel": 9, "note": 41 }, "target": { "kind": "allNotesOff" } }
             ]
         }"#;
         fs::write(&path, old).unwrap();
@@ -197,7 +197,7 @@ mod tests {
             settings.mappings[1].target,
             Some(crate::mapping::ControlTarget::AllNotesOff)
         );
-        assert_eq!(settings.mappings[1].label, "Mon pad");
+        assert_eq!(settings.mappings[1].label, "My pad");
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

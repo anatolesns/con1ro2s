@@ -3,6 +3,7 @@ import type { ControlTarget } from "@src/features/app/appState";
 import { MenuLabel } from "@src/components/MenuLabel";
 import { Button } from "@src/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@src/components/ui/popover";
+import { DrumSoundIcon } from "@src/features/controls/DrumSoundIcon";
 import { targetKey } from "@src/features/controls/controls";
 import { useControlStore } from "@src/features/controls/useControlStore";
 import { actionGroups } from "@src/features/launchkey/deviceActions";
@@ -49,7 +50,10 @@ export function ActionPopover({ control, target, children }: ActionPopoverProps)
                       variant={key === current ? "default" : "ghost"}
                       onClick={() => pick(option.target)}
                     >
-                      {option.label}
+                      {option.target?.kind === "drum" && (
+                        <DrumSoundIcon sound={option.target.sound} />
+                      )}
+                      <span className="truncate">{option.label}</span>
                     </Button>
                   );
                 })}

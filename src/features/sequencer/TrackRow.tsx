@@ -3,6 +3,7 @@ import type { DrumSound } from "@src/features/app/appState";
 import { cn } from "@src/lib/utils";
 import { drumSoundLabel, isCustomSound } from "@src/features/controls/controls";
 import { useSampleStore } from "@src/features/samples/useSampleStore";
+import { DrumSoundIcon } from "@src/features/controls/DrumSoundIcon";
 import { StepCell } from "@src/features/sequencer/StepCell";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
 
@@ -36,17 +37,18 @@ export function TrackRow({ sound, start, count }: TrackRowProps) {
         <button
           type="button"
           onClick={() => audition(sound)}
-          title="Écouter"
-          className="min-w-0 flex-1 truncate rounded-sm px-2 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          title="Listen"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm px-2 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          {label}
+          <DrumSoundIcon sound={sound} className="size-3.5" />
+          <span className="truncate">{label}</span>
         </button>
         {empty && (
           <button
             type="button"
             onClick={remove}
-            aria-label={`Retirer ${label}`}
-            title="Retirer la piste"
+            aria-label={`Remove ${label}`}
+            title="Remove the track"
             className="hidden rounded-sm p-0.5 text-muted-foreground group-hover:block hover:text-foreground"
           >
             <XIcon className="size-3" />
@@ -57,8 +59,8 @@ export function TrackRow({ sound, start, count }: TrackRowProps) {
         type="button"
         onClick={() => send({ type: "setMuted", sound, muted: !muted })}
         aria-pressed={muted}
-        aria-label={`Couper ${label}`}
-        title="Couper la piste"
+        aria-label={`Mute ${label}`}
+        title="Mute the track"
         className={cn(
           "h-6 rounded-sm text-[10px] font-medium",
           muted ? "bg-amber-500/80 text-black !opacity-100" : "bg-muted text-muted-foreground",

@@ -4,7 +4,7 @@ import { eventControl, targetKey, withTarget } from "@src/features/controls/cont
 
 const knobControl = {
   id: "knob-1",
-  label: "Potard 1",
+  label: "Knob 1",
   source: { kind: "controlChange" as const, channel: 0, controller: 21 },
 };
 const knob: Mapping = { ...knobControl, target: { kind: "param", param: "volume" } };

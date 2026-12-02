@@ -37,8 +37,8 @@ export function TransportBar() {
           size="icon"
           variant={playing ? "default" : "outline"}
           onClick={togglePlay}
-          aria-label={playing ? "Stop" : "Lecture"}
-          title="Lecture / Stop (Espace)"
+          aria-label={playing ? "Stop" : "Play"}
+          title="Play / Stop (Space)"
         >
           {playing ? <SquareIcon /> : <PlayIcon />}
         </Button>
@@ -46,9 +46,9 @@ export function TransportBar() {
           size="icon"
           variant="outline"
           onClick={toggleRecording}
-          aria-label="Enregistrement"
+          aria-label="Record"
           aria-pressed={recording}
-          title="Enregistrer les pads (R)"
+          title="Record the pads (R)"
           className={cn(recording && toggleOn({ tone: "record" }))}
         >
           <CircleIcon
@@ -59,9 +59,9 @@ export function TransportBar() {
           size="icon"
           variant="outline"
           onClick={() => send({ type: "setMetronome", enabled: !metronome })}
-          aria-label="Métronome"
+          aria-label="Metronome"
           aria-pressed={metronome}
-          title="Métronome (M)"
+          title="Metronome (M)"
           className={cn(metronome && toggleOn({ tone: "metronome" }))}
         >
           <MetronomeIcon />
@@ -72,25 +72,25 @@ export function TransportBar() {
         value={String(barsOf(length, beatsPerBar))}
         onValueChange={(value) => setBars(Number(value))}
       >
-        <SelectTrigger className="w-36" aria-label="Longueur du motif">
+        <SelectTrigger className="w-36" aria-label="Pattern length">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {BAR_OPTIONS.map((bars) => (
             <SelectItem key={bars} value={String(bars)}>
-              {bars === 0.5 ? "½ mesure" : `${bars} ${bars === 1 ? "mesure" : "mesures"}`}
+              {bars === 0.5 ? "½ bar" : `${bars} ${bars === 1 ? "bar" : "bars"}`}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
       <Select value={String(beatsPerBar)} onValueChange={(value) => setBeatsPerBar(Number(value))}>
-        <SelectTrigger className="w-48" aria-label="Temps par mesure">
+        <SelectTrigger className="w-48" aria-label="Beats per bar">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {BEATS_PER_BAR_OPTIONS.map((beats) => (
             <SelectItem key={beats} value={String(beats)}>
-              {beats} temps par mesure
+              {beats} beats per bar
             </SelectItem>
           ))}
         </SelectContent>

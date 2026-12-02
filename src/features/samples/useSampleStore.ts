@@ -24,7 +24,7 @@ type SampleStore = {
 };
 
 function pickWav() {
-  return open({ filters: [{ name: "Son WAV", extensions: ["wav", "WAV"] }] });
+  return open({ filters: [{ name: "WAV sound", extensions: ["wav", "WAV"] }] });
 }
 
 export const useSampleStore = create<SampleStore>()((set, get) => ({

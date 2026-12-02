@@ -6,6 +6,7 @@ import { MenuLabel } from "@src/components/MenuLabel";
 import { Button } from "@src/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@src/components/ui/popover";
 import { DRUM_SOUND_LABELS, DRUM_SOUNDS, isCustomSound } from "@src/features/controls/controls";
+import { DrumSoundIcon } from "@src/features/controls/DrumSoundIcon";
 import { SampleFileSection } from "@src/features/samples/SampleFileSection";
 import { isTrackShown } from "@src/features/sequencer/sequencerPattern";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
@@ -33,16 +34,17 @@ export function AddTrackButton() {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="self-start">
           <PlusIcon />
-          Ajouter une piste
+          Add a track
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-80 flex-col gap-3 p-2">
         {hidden.length > 0 && (
           <div className="flex flex-col gap-1">
-            <MenuLabel>Batterie</MenuLabel>
+            <MenuLabel>Drums</MenuLabel>
             <div className="grid grid-cols-2 gap-1">
               {hidden.map((sound) => (
                 <Button key={sound} variant="ghost" size="menu" onClick={() => add(sound)}>
+                  <DrumSoundIcon sound={sound} />
                   {DRUM_SOUND_LABELS[sound]}
                 </Button>
               ))}

@@ -19,7 +19,7 @@ export function InstrumentMenu() {
   const chooseInstrument = useSampleStore((state) => state.chooseInstrument);
   const clearInstrument = useSampleStore((state) => state.clearInstrument);
   const setRootNote = useSampleStore((state) => state.setRootNote);
-  const name = instrument ? fileName(instrument.path) : "Synthé";
+  const name = instrument ? fileName(instrument.path) : "Synth";
 
   return (
     <Popover>
@@ -28,7 +28,7 @@ export function InstrumentMenu() {
           variant="outline"
           size="sm"
           className="h-7 w-full justify-start border-zinc-700 bg-zinc-800 px-2 text-xs"
-          title="Instrument du clavier"
+          title="Keyboard instrument"
         >
           <PianoIcon />
           <span className="truncate">{name}</span>
@@ -36,28 +36,28 @@ export function InstrumentMenu() {
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-auto max-w-72 flex-col gap-3 p-3">
         <p className="m-0 truncate text-xs text-muted-foreground">
-          Clavier : <span className="text-foreground">{name}</span>
+          Keyboard: <span className="text-foreground">{name}</span>
         </p>
         <div className="flex gap-1">
           <Button size="sm" variant="outline" className="h-7 text-xs" onClick={chooseInstrument}>
             <FolderOpenIcon />
-            Choisir un WAV…
+            Choose a WAV…
           </Button>
           {instrument && (
             <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={clearInstrument}>
               <RotateCcwIcon />
-              Synthé
+              Synth
             </Button>
           )}
         </div>
         {instrument && (
           <label className="flex items-center justify-between gap-3 text-xs">
-            Note jouée dans le fichier
+            Note played in the file
             <Select
               value={String(instrument.rootNote)}
               onValueChange={(value) => setRootNote(Number(value))}
             >
-              <SelectTrigger size="sm" className="w-24" aria-label="Note de base">
+              <SelectTrigger size="sm" className="w-24" aria-label="Root note">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-64">

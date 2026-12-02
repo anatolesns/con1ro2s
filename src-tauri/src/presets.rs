@@ -57,12 +57,12 @@ const GENERAL_MIDI_DRUMS: [(u8, DrumSound); 24] = [
     (75, DrumSound::Clave),
 ];
 const BUTTONS: [(u8, &str); 6] = [
-    (104, "Scène haut"),
-    (105, "Scène bas"),
-    (106, "Piste gauche"),
-    (107, "Piste droite"),
-    (108, "Bouton rond haut"),
-    (109, "Bouton rond bas"),
+    (104, "Scene up"),
+    (105, "Scene down"),
+    (106, "Track left"),
+    (107, "Track right"),
+    (108, "Top round button"),
+    (109, "Bottom round button"),
 ];
 
 fn param(param: SynthParam) -> Option<ControlTarget> {
@@ -105,7 +105,7 @@ pub fn launchkey_mini() -> Vec<Mapping> {
         .enumerate()
         .map(|(index, (controller, target))| Mapping {
             id: format!("knob-{}", index + 1),
-            label: format!("Potard {}", index + 1),
+            label: format!("Knob {}", index + 1),
             source: Some(ControlSource::ControlChange {
                 channel: MAIN_CHANNEL,
                 controller,
@@ -197,7 +197,7 @@ mod tests {
         let mut mappings = vec![
             Mapping {
                 id: "a".into(),
-                label: "Mon potard".into(),
+                label: "My knob".into(),
                 source: knob_7,
                 target: None,
             },
@@ -206,7 +206,7 @@ mod tests {
         ];
         fill_free_controls(&mut mappings);
         assert_eq!(mappings[0].target, sequencer(SequencerAction::Tempo));
-        assert_eq!(mappings[0].label, "Mon potard");
+        assert_eq!(mappings[0].label, "My knob");
         assert_eq!(mappings[1].target, custom);
         assert_eq!(mappings[2].target, None);
     }

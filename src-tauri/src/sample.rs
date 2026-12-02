@@ -49,7 +49,7 @@ impl Sample {
             .iter()
             .fold(0.0f32, |peak, value| peak.max(value.abs()));
         if peak == 0.0 {
-            return Err("Le fichier est vide ou silencieux".into());
+            return Err("The file is empty or silent".into());
         }
         for value in &mut frames {
             *value /= peak;

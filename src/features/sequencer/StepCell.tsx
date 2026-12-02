@@ -19,7 +19,7 @@ export function StepCell({ sound, step }: StepCellProps) {
   return (
     <button
       type="button"
-      aria-label={`Pas ${step + 1}`}
+      aria-label={`Step ${step + 1}`}
       aria-pressed={velocity > 0}
       className={stepVariants({ filled: velocity > 0, evenBeat, underPlayhead })}
       style={velocity > 0 ? { opacity: 0.4 + (0.6 * velocity) / 127 } : undefined}

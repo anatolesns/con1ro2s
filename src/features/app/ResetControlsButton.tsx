@@ -38,7 +38,7 @@ export function ResetControlsButton() {
       ) : (
         <RotateCcwIcon key={resets} className={cn(resets > 0 && "animate-rewind")} />
       )}
-      {done ? "Réinitialisé" : "Réinitialiser"}
+      {done ? "Reset done" : "Reset"}
     </Button>
   );
 }

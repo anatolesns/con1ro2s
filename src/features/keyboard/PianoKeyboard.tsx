@@ -24,7 +24,7 @@ export function PianoKeyboard() {
       className="mx-auto w-full rounded-md bg-zinc-950"
       style={{ maxWidth: whiteKeyCount * MAX_WHITE_KEY_PIXELS }}
       role="img"
-      aria-label="Clavier"
+      aria-label="Keyboard"
     >
       {keys.map((layout) => (
         <PianoKey

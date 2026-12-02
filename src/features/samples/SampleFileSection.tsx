@@ -36,21 +36,21 @@ export function SampleFileSection({ active, onAdded }: SampleFileSectionProps) {
 
   return (
     <div className="flex flex-col gap-1">
-      <MenuLabel>Mes sons</MenuLabel>
-      {!freeSlot && <p className="m-0 px-2 text-xs text-muted-foreground">8 sons au maximum.</p>}
+      <MenuLabel>My sounds</MenuLabel>
+      {!freeSlot && <p className="m-0 px-2 text-xs text-muted-foreground">8 sounds at most.</p>}
       {files.status === "noFolder" && (
         <p className="m-0 px-2 text-xs text-muted-foreground">
-          Choisis un dossier de sons dans les Réglages pour les voir ici.
+          Choose a sounds folder in the Settings to see them here.
         </p>
       )}
       {files.status === "loading" && (
-        <p className="m-0 px-2 text-xs text-muted-foreground">Lecture du dossier…</p>
+        <p className="m-0 px-2 text-xs text-muted-foreground">Reading the folder…</p>
       )}
       {files.status === "error" && (
         <p className="m-0 px-2 text-xs break-words text-red-400">{files.error}</p>
       )}
       {files.status === "ready" && files.files.length === 0 && (
-        <p className="m-0 px-2 text-xs text-muted-foreground">Aucun fichier WAV dans ce dossier.</p>
+        <p className="m-0 px-2 text-xs text-muted-foreground">No WAV file in this folder.</p>
       )}
       {files.status === "ready" && files.files.length > 0 && (
         <div className="flex max-h-56 flex-col overflow-y-auto">
@@ -71,7 +71,7 @@ export function SampleFileSection({ active, onAdded }: SampleFileSectionProps) {
       )}
       <Button variant="ghost" size="menu" disabled={!freeSlot} onClick={() => add()}>
         <FolderOpenIcon />
-        Autre fichier WAV…
+        Other WAV file…
       </Button>
       <SampleError />
     </div>

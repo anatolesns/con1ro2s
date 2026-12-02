@@ -29,7 +29,7 @@ export function Workspace({ connectedInput, audioError }: WorkspaceProps) {
       <AudioErrorBanner error={audioError} />
       <LaunchkeyDevice />
       <section className="flex flex-col gap-2">
-        <h2 className="m-0 text-base font-semibold tracking-tight">Séquenceur</h2>
+        <h2 className="m-0 text-base font-semibold tracking-tight">Sequencer</h2>
         <SequencerPanel />
       </section>
     </main>

@@ -26,7 +26,7 @@ export function ClearPatternButton() {
       }}
     >
       <Trash2Icon />
-      {confirming ? "Confirmer ?" : "Effacer"}
+      {confirming ? "Confirm?" : "Clear"}
     </Button>
   );
 }

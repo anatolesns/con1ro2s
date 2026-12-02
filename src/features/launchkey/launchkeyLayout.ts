@@ -53,7 +53,7 @@ const KNOB_TARGETS: ControlTarget[] = [
 
 export const KNOBS: DeviceControl[] = KNOB_TARGETS.map((defaultTarget, index) => ({
   id: `knob-${index + 1}`,
-  label: `Potard ${index + 1}`,
+  label: `Knob ${index + 1}`,
   kind: "knob",
   source: cc(21 + index),
   defaultTarget,
@@ -107,18 +107,18 @@ const button = (
 
 /** At the end of each pad row. */
 export const ROUND_BUTTONS: DeviceControl[] = [
-  button(108, "Bouton rond haut", { kind: "sustain" }),
-  button(109, "Bouton rond bas", sequencer("tapTempo")),
+  button(108, "Top round button", { kind: "sustain" }),
+  button(109, "Bottom round button", sequencer("tapTempo")),
 ];
 
 export const SCENE_BUTTONS: DeviceControl[] = [
-  button(104, "Scène haut", sequencer("playStop"), ChevronUpIcon),
-  button(105, "Scène bas", sequencer("record"), ChevronDownIcon),
+  button(104, "Scene up", sequencer("playStop"), ChevronUpIcon),
+  button(105, "Scene down", sequencer("record"), ChevronDownIcon),
 ];
 
 export const TRACK_BUTTONS: DeviceControl[] = [
-  button(106, "Piste gauche", sequencer("metronome"), ChevronLeftIcon),
-  button(107, "Piste droite", sequencer("tapTempo"), ChevronRightIcon),
+  button(106, "Track left", sequencer("metronome"), ChevronLeftIcon),
+  button(107, "Track right", sequencer("tapTempo"), ChevronRightIcon),
 ];
 
 /** The Launchkey Mini has 25 keys. */

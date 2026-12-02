@@ -1,13 +1,25 @@
 # Con1ro2s
 
 A desktop app to play music straight from a MIDI controller (designed only for the Novation Launchkey Mini for now):
-synth and drums generated in Rust, a step sequencer, and a React interface.
+synth and drums generated in Rust, your own WAV sounds, a step sequencer, and a React interface.
 
 ![Con1ro2s: Launchkey Mini view with knobs, drum pads and keyboard, and the step sequencer](docs/screenshot.png)
 
 ## Why
 
 Full-blown DAWs are huge, complex and overkill when all you want is to plug in a mini MIDI controller and play. Con1ro2s aims to replace them with a lightweight, simplified tool: plug in your controller and use it instinctively, with no setup, routing or plugins to manage.
+
+## Features
+
+- **Launchkey Mini on screen**: every knob, pad and button is drawn as on the device, shows what it does and lights up with the transport. Click one to give it another action.
+- **Ready to play**: the controller is detected and connected automatically (plugged in before or while the app runs), and every control has a default action.
+- **Drum kit**: 18 synthesized sounds (kicks, snares, clap, hi-hats, cymbals, toms, percussion), each with its own icon. The pads play them by default.
+- **Keyboard instrument**: a polyphonic synth with sustain pedal and pitch bend, or any WAV file transposed across the keys. The root note and sustain loop are read from the file when it has them.
+- **Your own sounds**: add up to 8 WAV files as sequencer tracks and play them from the pads. Pick a sounds folder in the settings and its files (subfolders included) are offered in "Add a track".
+- **Step sequencer**: half a bar to 4 bars, 2 to 7 beats per bar, all bars on screen, three velocity levels, live recording from the pads, metronome and tap tempo. Space, R and M drive play, record and the metronome.
+- **Settings**: on-screen keyboard, sounds folder and default control actions, in one dialog. Everything is saved automatically.
+
+Supported WAV files: mono or stereo, 8/16/24/32-bit integer or 32-bit float, any sample rate.
 
 Stack: [Tauri 2](https://tauri.app) (Rust) + React 19, TypeScript, Vite, Tailwind.
 
@@ -73,15 +85,20 @@ The first Rust build takes several minutes; later ones are incremental. The Laun
 
 ```
 src/                  React interface
+  components/         shadcn/ui components and shared bits
   features/
+    app/              Loading, layout and settings dialog
+    controls/         Control mappings, drum sound names and icons
     keyboard/         On-screen keyboard
     launchkey/        Launchkey view (pads, knobs, buttons)
     midi/             MIDI event handling
+    samples/          WAV sounds, keyboard instrument, sounds folder
     sequencer/        Step sequencer
     synth/            Synth settings
 src-tauri/src/        Rust engine
   audio.rs, engine.rs, synth.rs, drums.rs   Sound generation
-  midi_input.rs, mapping.rs                 MIDI input and mappings
+  sample.rs                                 WAV decoding and playback
+  midi_input.rs, mapping.rs, presets.rs     MIDI input, mappings and defaults
   sequencer.rs                              Sequencer
   settings.rs                               Persisted settings
 ```

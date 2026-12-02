@@ -55,7 +55,7 @@ describe("deviceActions", () => {
   });
 
   it("prints short labels", () => {
-    expect(shortLabel({ kind: "drum", sound: "closedHat" }, "pad")).toBe("Charley f.");
+    expect(shortLabel({ kind: "drum", sound: "closedHat" }, "pad")).toBe("Closed HH");
     expect(shortLabel({ kind: "sequencer", action: "tapTempo" }, "button")).toBe("Tap");
     expect(shortLabel(null, "pad")).toBe("Note");
     expect(shortLabel(null, "knob")).toBe("—");
@@ -83,7 +83,7 @@ describe("deviceActions", () => {
   it("offers on pads only the custom sounds that have a file", () => {
     const drums = (samples: Record<string, string>) =>
       actionGroups("pad", samples)[0].options.map((option) => option.label);
-    expect(drums({})).not.toContain("Son perso 1");
+    expect(drums({})).not.toContain("Custom sound 1");
     expect(drums({ custom2: "/kits/Vinyl Kick.wav" })).toContain("Vinyl Kick");
   });
 });

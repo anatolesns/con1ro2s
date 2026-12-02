@@ -11,20 +11,20 @@ export function SamplesFolderSetting() {
 
   return (
     <SettingsRow
-      title="Dossier de sons"
+      title="Sounds folder"
       description={
         folder ? (
           <span className="block truncate" title={folder}>
             {folder}
           </span>
         ) : (
-          "Ces fichiers WAV sont proposés dans « Ajouter une piste »."
+          'Its WAV files are offered in "Add a track".'
         )
       }
     >
       <Button variant="outline" size="sm" className="max-w-40" onClick={chooseSamplesFolder}>
         <FolderOpenIcon />
-        <span className="truncate">{folder ? folderName(folder) : "Choisir…"}</span>
+        <span className="truncate">{folder ? folderName(folder) : "Choose…"}</span>
       </Button>
       {folder && (
         <Button
@@ -32,8 +32,8 @@ export function SamplesFolderSetting() {
           size="icon"
           className="size-8"
           onClick={clearSamplesFolder}
-          aria-label="Oublier le dossier"
-          title="Oublier le dossier"
+          aria-label="Forget the folder"
+          title="Forget the folder"
         >
           <XIcon />
         </Button>
