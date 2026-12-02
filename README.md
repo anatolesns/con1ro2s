@@ -39,7 +39,7 @@ For other distributions, see the [Tauri prerequisites](https://tauri.app/start/p
 ## Installation
 
 ```sh
-git clone [<repository-url>](https://github.com/anatolesns/con1ro2s.git)
+git clone https://github.com/anatolesns/con1ro2s.git
 cd con1ro2s
 npm install
 ```
