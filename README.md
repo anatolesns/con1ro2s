@@ -1,7 +1,9 @@
 # Con1ro2s
 
-A desktop app to play music straight from a MIDI controller (designed only for the Novation Launchkey Mini for now): 
+A desktop app to play music straight from a MIDI controller (designed only for the Novation Launchkey Mini for now):
 synth and drums generated in Rust, a step sequencer, and a React interface.
+
+![Con1ro2s: Launchkey Mini view with knobs, drum pads and keyboard, and the step sequencer](docs/screenshot.png)
 
 ## Why
 
