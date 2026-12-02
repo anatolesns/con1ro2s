@@ -5,10 +5,10 @@ import { PianoKey } from "@src/features/keyboard/PianoKey";
 import { useKeyboardStore } from "@src/features/keyboard/useKeyboardStore";
 
 const WHITE_KEY_WIDTH = 24;
-const WHITE_KEY_HEIGHT = 140;
-const BLACK_KEY_HEIGHT = 88;
+const WHITE_KEY_HEIGHT = 100;
+const BLACK_KEY_HEIGHT = 62;
 /** Keeps small keyboards from growing huge keys. */
-const MAX_WHITE_KEY_PIXELS = 56;
+const MAX_WHITE_KEY_PIXELS = 44;
 
 export function PianoKeyboard() {
   const keyCount = useKeyboardStore((state) => state.keyCount);

@@ -49,14 +49,12 @@ fn forward_sequencer_events(
                 playing,
                 metronome,
                 bpm,
-                swing,
                 ..
             } => {
                 {
                     let mut saved = settings.lock();
                     saved.sequencer.metronome = metronome;
                     saved.sequencer.bpm = bpm;
-                    saved.sequencer.swing = swing;
                 }
                 // Keep what was recorded, whoever stopped playback.
                 if was_playing
@@ -127,12 +125,9 @@ pub fn run() {
             commands::list_midi_inputs,
             commands::connect_midi_input,
             commands::disconnect_midi_input,
-            commands::set_synth_param,
-            commands::save_settings,
             commands::set_keyboard,
             commands::set_mappings,
             commands::get_preset_mappings,
-            commands::apply_default_drums_to_pads,
             commands::sequencer,
             commands::play_drum,
         ])

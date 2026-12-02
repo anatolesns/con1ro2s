@@ -7,14 +7,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@src/components/ui/select";
-import { Slider } from "@src/components/ui/slider";
 import { cn } from "@src/lib/utils";
 import { ClearPatternButton } from "@src/features/sequencer/ClearPatternButton";
 import {
-  LENGTH_OPTIONS,
-  MAX_SWING,
-  MIN_SWING,
-  STEPS_PER_BAR,
+  BAR_OPTIONS,
+  barsOf,
+  BEATS_PER_BAR_OPTIONS,
 } from "@src/features/sequencer/sequencerPattern";
 import { TempoControl } from "@src/features/sequencer/TempoControl";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
@@ -23,12 +21,13 @@ export function TransportBar() {
   const playing = useSequencerStore((state) => state.playing);
   const recording = useSequencerStore((state) => state.recording);
   const metronome = useSequencerStore((state) => state.metronome);
-  const swing = useSequencerStore((state) => state.swing);
   const length = useSequencerStore((state) => state.length);
+  const beatsPerBar = useSequencerStore((state) => state.beatsPerBar);
   const send = useSequencerStore((state) => state.send);
   const togglePlay = useSequencerStore((state) => state.togglePlay);
   const toggleRecording = useSequencerStore((state) => state.toggleRecording);
-  const setLength = useSequencerStore((state) => state.setLength);
+  const setBars = useSequencerStore((state) => state.setBars);
+  const setBeatsPerBar = useSequencerStore((state) => state.setBeatsPerBar);
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -68,26 +67,29 @@ export function TransportBar() {
         </Button>
       </div>
       <TempoControl />
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        Swing
-        <Slider
-          className="w-28"
-          value={[swing]}
-          min={MIN_SWING}
-          max={MAX_SWING}
-          step={0.01}
-          onValueChange={([value]) => send({ type: "setSwing", swing: value })}
-        />
-        <span className="w-9 text-right tabular-nums">{Math.round(swing * 100)} %</span>
-      </label>
-      <Select value={String(length)} onValueChange={(value) => setLength(Number(value))}>
-        <SelectTrigger className="w-32" aria-label="Longueur du motif">
+      <Select
+        value={String(barsOf(length, beatsPerBar))}
+        onValueChange={(value) => setBars(Number(value))}
+      >
+        <SelectTrigger className="w-36" aria-label="Longueur du motif">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {LENGTH_OPTIONS.map((steps) => (
-            <SelectItem key={steps} value={String(steps)}>
-              {steps / STEPS_PER_BAR} {steps === STEPS_PER_BAR ? "mesure" : "mesures"}
+          {BAR_OPTIONS.map((bars) => (
+            <SelectItem key={bars} value={String(bars)}>
+              {bars === 0.5 ? "½ mesure" : `${bars} ${bars === 1 ? "mesure" : "mesures"}`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={String(beatsPerBar)} onValueChange={(value) => setBeatsPerBar(Number(value))}>
+        <SelectTrigger className="w-48" aria-label="Temps par mesure">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {BEATS_PER_BAR_OPTIONS.map((beats) => (
+            <SelectItem key={beats} value={String(beats)}>
+              {beats} temps par mesure
             </SelectItem>
           ))}
         </SelectContent>

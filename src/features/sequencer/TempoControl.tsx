@@ -32,7 +32,8 @@ export function TempoControl() {
         max={MAX_BPM}
         defaultValue={bpm}
         aria-label="Tempo"
-        className="w-16 text-center tabular-nums"
+        // No browser spin arrows: the - and + buttons do that.
+        className="w-16 [appearance:textfield] text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         onBlur={(event) => setTempo(event.currentTarget.valueAsNumber)}
         onKeyDown={(event) => {
           if (event.key === "Enter") setTempo(event.currentTarget.valueAsNumber);

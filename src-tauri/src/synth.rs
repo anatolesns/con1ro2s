@@ -141,7 +141,7 @@ impl Synth {
     }
 
     pub fn click(&mut self, accent: bool) {
-        self.drums.click(accent);
+        self.drums.click(accent, self.params.metronome);
     }
 
     fn note_on(&mut self, note: u8, velocity: u8) {

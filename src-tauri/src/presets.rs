@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use crate::{
     drums::DrumSound,
     mapping::{ControlSource, ControlTarget, Mapping, SequencerAction},
@@ -7,24 +9,25 @@ use crate::{
 /// Channels are 0-based: the Launchkey sends on MIDI channels 1 and 10.
 const MAIN_CHANNEL: u8 = 0;
 const PAD_CHANNEL: u8 = 9;
-/// Drum layout: notes of the top row, then of the bottom row, left to right.
+/// A classic kit: the most played sounds on the bottom row, toms and variations on top.
+/// Notes of the top row, then of the bottom row, left to right.
 const PADS: [(u8, DrumSound); 16] = [
-    (40, DrumSound::ClosedHat),
-    (41, DrumSound::OpenHat),
-    (42, DrumSound::Crash),
-    (43, DrumSound::Ride),
-    (48, DrumSound::LowTom),
-    (49, DrumSound::MidTom),
-    (50, DrumSound::HighTom),
+    (40, DrumSound::HighTom),
+    (41, DrumSound::MidTom),
+    (42, DrumSound::LowTom),
+    (43, DrumSound::PedalHat),
+    (48, DrumSound::TightSnare),
+    (49, DrumSound::Kick808),
+    (50, DrumSound::Shaker),
     (51, DrumSound::Tambourine),
     (36, DrumSound::Kick),
     (37, DrumSound::Snare),
-    (38, DrumSound::Clap),
-    (39, DrumSound::Rimshot),
-    (44, DrumSound::Kick808),
-    (45, DrumSound::Cowbell),
-    (46, DrumSound::Clave),
-    (47, DrumSound::Shaker),
+    (38, DrumSound::ClosedHat),
+    (39, DrumSound::OpenHat),
+    (44, DrumSound::Clap),
+    (45, DrumSound::Rimshot),
+    (46, DrumSound::Crash),
+    (47, DrumSound::Ride),
 ];
 /// General MIDI drum notes, for other controllers (the Launchkey layout comes first).
 const GENERAL_MIDI_DRUMS: [(u8, DrumSound); 24] = [
@@ -95,7 +98,7 @@ pub fn launchkey_mini() -> Vec<Mapping> {
         param(SynthParam::Brightness),
         param(SynthParam::Drums),
         sequencer(SequencerAction::Tempo),
-        sequencer(SequencerAction::Swing),
+        param(SynthParam::Metronome),
     ];
     let knobs = (21..)
         .zip(knob_targets)
@@ -134,56 +137,36 @@ pub fn launchkey_mini() -> Vec<Mapping> {
             106 => sequencer(SequencerAction::Metronome),
             107 => sequencer(SequencerAction::TapTempo),
             108 => Some(ControlTarget::Sustain),
-            109 => Some(ControlTarget::AllNotesOff),
+            109 => sequencer(SequencerAction::TapTempo),
             _ => None,
         },
     });
     knobs.chain(pads).chain(buttons).collect()
 }
 
-/// Drum played by a note on the drum channel (MIDI channel 10) that no control lists.
-pub fn default_drum(channel: u8, note: u8) -> Option<DrumSound> {
-    if channel != PAD_CHANNEL {
-        return None;
-    }
-    PADS.iter()
-        .chain(GENERAL_MIDI_DRUMS.iter())
-        .find(|&&(drum_note, _)| drum_note == note)
-        .map(|&(_, sound)| sound)
-}
+static PRESET: LazyLock<Vec<Mapping>> = LazyLock::new(launchkey_mini);
 
-/// Adds the Launchkey pads that the mappings do not list, so that they can be edited.
-pub fn add_missing_pads(mappings: &mut Vec<Mapping>) {
-    let missing: Vec<Mapping> = launchkey_mini()
-        .into_iter()
-        .filter(|pad| matches!(pad.source, Some(ControlSource::Note { .. })))
-        .filter(|pad| {
-            !mappings
-                .iter()
-                .any(|mapping| mapping.source == pad.source || mapping.id == pad.id)
-        })
-        .collect();
-    mappings.extend(missing);
-}
-
-/// Gives each Launchkey pad its default drum. Without `overwrite`, only pads with no action
-/// are changed, so that the user's choices are kept.
-pub fn apply_default_drums(mappings: &mut [Mapping], overwrite: bool) {
-    for mapping in mappings
-        .iter_mut()
-        .filter(|mapping| overwrite || mapping.target.is_none())
+/// Action of a control that the settings do not list: its preset action, so that no
+/// control of the Launchkey stays empty, or a General MIDI drum on the drum channel.
+pub fn default_target(source: ControlSource) -> Option<ControlTarget> {
+    if let Some(target) = PRESET
+        .iter()
+        .find(|mapping| mapping.source == Some(source))
+        .and_then(|mapping| mapping.target)
     {
-        let Some(ControlSource::Note {
-            channel: PAD_CHANNEL,
-            note,
-        }) = mapping.source
-        else {
-            continue;
-        };
-        if let Some(&(_, sound)) = PADS.iter().find(|&&(pad_note, _)| pad_note == note) {
-            mapping.target = Some(ControlTarget::Drum { sound });
-        }
+        return Some(target);
     }
+    let ControlSource::Note {
+        channel: PAD_CHANNEL,
+        note,
+    } = source
+    else {
+        return None;
+    };
+    GENERAL_MIDI_DRUMS
+        .iter()
+        .find(|&&(drum_note, _)| drum_note == note)
+        .map(|&(_, sound)| ControlTarget::Drum { sound })
 }
 
 #[cfg(test)]
@@ -202,33 +185,6 @@ mod tests {
             }),
             target,
         }
-    }
-
-    #[test]
-    fn default_drums_fill_only_free_pads() {
-        let custom = Some(ControlTarget::AllNotesOff);
-        let mut mappings = vec![pad(36, None), pad(37, custom), pad(60, None)];
-        apply_default_drums(&mut mappings, false);
-        assert_eq!(
-            mappings[0].target,
-            Some(ControlTarget::Drum {
-                sound: DrumSound::Kick
-            })
-        );
-        assert_eq!(mappings[1].target, custom);
-        assert_eq!(mappings[2].target, None, "not a Launchkey pad");
-    }
-
-    #[test]
-    fn default_drums_can_overwrite_every_pad() {
-        let mut mappings = vec![pad(37, Some(ControlTarget::AllNotesOff))];
-        apply_default_drums(&mut mappings, true);
-        assert_eq!(
-            mappings[0].target,
-            Some(ControlTarget::Drum {
-                sound: DrumSound::Snare
-            })
-        );
     }
 
     #[test]
@@ -256,21 +212,27 @@ mod tests {
     }
 
     #[test]
-    fn default_drums_follow_the_launchkey_then_general_midi() {
-        assert_eq!(default_drum(PAD_CHANNEL, 40), Some(DrumSound::ClosedHat));
-        assert_eq!(default_drum(PAD_CHANNEL, 35), Some(DrumSound::Kick));
-        assert_eq!(default_drum(PAD_CHANNEL, 100), None);
-        assert_eq!(default_drum(MAIN_CHANNEL, 40), None);
+    fn unlisted_controls_get_their_preset_action() {
+        let note = |channel, note| ControlSource::Note { channel, note };
+        let drum = |sound| Some(ControlTarget::Drum { sound });
+        assert_eq!(default_target(note(PAD_CHANNEL, 36)), drum(DrumSound::Kick));
+        assert_eq!(default_target(note(PAD_CHANNEL, 35)), drum(DrumSound::Kick));
+        assert_eq!(default_target(note(PAD_CHANNEL, 100)), None);
+        assert_eq!(default_target(note(MAIN_CHANNEL, 40)), None);
+        let knob_8 = ControlSource::ControlChange {
+            channel: MAIN_CHANNEL,
+            controller: 28,
+        };
+        assert_eq!(default_target(knob_8), param(SynthParam::Metronome));
     }
 
     #[test]
-    fn adds_only_the_missing_pads() {
-        let mut mappings = vec![pad(36, Some(ControlTarget::AllNotesOff))];
-        add_missing_pads(&mut mappings);
-        assert_eq!(mappings.len(), 16);
-        assert_eq!(mappings[0].target, Some(ControlTarget::AllNotesOff));
-        add_missing_pads(&mut mappings);
-        assert_eq!(mappings.len(), 16);
+    fn every_launchkey_control_has_an_action() {
+        assert!(
+            launchkey_mini()
+                .iter()
+                .all(|mapping| mapping.target.is_some())
+        );
     }
 
     #[test]

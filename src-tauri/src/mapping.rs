@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     drums::DrumSound,
     midi_event::MidiEvent,
-    presets::default_drum,
-    sequencer::{MAX_BPM, MAX_SWING, MIN_BPM, MIN_SWING, SequencerCommand, knob_to_range},
+    presets::default_target,
+    sequencer::{MAX_BPM, MIN_BPM, SequencerCommand, knob_to_range},
     synth_params::SynthParam,
 };
 
@@ -29,8 +29,6 @@ pub enum SequencerAction {
     TapTempo,
     /// Continuous, for a knob.
     Tempo,
-    /// Continuous, for a knob.
-    Swing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -110,9 +108,6 @@ fn sequencer_action(action: SequencerAction, value: u8, pressed: bool) -> Mapped
         SequencerAction::Tempo => SequencerCommand::SetTempo {
             bpm: knob_to_range(value, MIN_BPM, MAX_BPM).round(),
         },
-        SequencerAction::Swing => SequencerCommand::SetSwing {
-            swing: knob_to_range(value, MIN_SWING, MAX_SWING),
-        },
         _ if !pressed => return MappedAction::Nothing,
         SequencerAction::TapTempo => return MappedAction::TapTempo,
         SequencerAction::PlayStop => SequencerCommand::TogglePlay,
@@ -123,8 +118,8 @@ fn sequencer_action(action: SequencerAction, value: u8, pressed: bool) -> Mapped
 }
 
 /// Returns `None` when no assigned mapping uses this control, so the event is played as is.
-/// A control listed with no action ("play normally") is played as is; a note on the drum
-/// channel that no control lists plays its default drum.
+/// A control listed with no action ("play normally") is played as is; a control that no
+/// mapping lists does its preset action.
 pub fn map_event(mappings: &[Mapping], event: MidiEvent) -> Option<MappedAction> {
     let listed = mappings
         .iter()
@@ -132,21 +127,34 @@ pub fn map_event(mappings: &[Mapping], event: MidiEvent) -> Option<MappedAction>
     match listed {
         Some((Some(target), value)) => Some(target_action(target, value, event)),
         Some((None, _)) => None,
-        None => default_pad_action(event),
+        None => {
+            let (source, value) = event_source(event)?;
+            default_target(source).map(|target| target_action(target, value, event))
+        }
     }
 }
 
-fn default_pad_action(event: MidiEvent) -> Option<MappedAction> {
+/// The control an event comes from, with its 0..127 value.
+fn event_source(event: MidiEvent) -> Option<(ControlSource, u8)> {
     match event {
+        MidiEvent::ControlChange {
+            channel,
+            controller,
+            value,
+        } => Some((
+            ControlSource::ControlChange {
+                channel,
+                controller,
+            },
+            value,
+        )),
         MidiEvent::NoteOn {
             channel,
             note,
             velocity,
-        } => default_drum(channel, note).map(|sound| MappedAction::Drum(sound, velocity)),
-        MidiEvent::NoteOff { channel, note } => {
-            default_drum(channel, note).map(|_| MappedAction::Nothing)
-        }
-        _ => None,
+        } => Some((ControlSource::Note { channel, note }, velocity)),
+        MidiEvent::NoteOff { channel, note } => Some((ControlSource::Note { channel, note }, 0)),
+        MidiEvent::PitchBend { .. } => None,
     }
 }
 
@@ -200,7 +208,8 @@ mod tests {
                 param: SynthParam::Volume,
             }),
         )];
-        assert_eq!(map_event(&mappings, cc(22, 10)), None);
+        // CC 1 is not a Launchkey control, so it has no preset action either.
+        assert_eq!(map_event(&mappings, cc(1, 10)), None);
         assert_eq!(
             map_event(
                 &mappings,
@@ -296,19 +305,12 @@ mod tests {
     }
 
     #[test]
-    fn knobs_set_tempo_and_swing() {
+    fn knobs_set_the_tempo() {
         let tempo = sequencer_mapping(SequencerAction::Tempo);
         assert_eq!(
             map_event(&tempo, cc(21, 127)),
             Some(MappedAction::Sequencer(SequencerCommand::SetTempo {
                 bpm: MAX_BPM
-            }))
-        );
-        let swing = sequencer_mapping(SequencerAction::Swing);
-        assert_eq!(
-            map_event(&swing, cc(21, 0)),
-            Some(MappedAction::Sequencer(SequencerCommand::SetSwing {
-                swing: MIN_SWING
             }))
         );
     }
@@ -365,6 +367,11 @@ mod tests {
             note: 36,
         };
         assert_eq!(map_event(&[], release), Some(MappedAction::Nothing));
+        // Unlisted knobs and buttons do their preset action too.
+        assert_eq!(
+            map_event(&[], cc(108, 127)),
+            Some(MappedAction::Sustain(true))
+        );
         let keyboard_note = MidiEvent::NoteOn {
             channel: 0,
             note: 36,

@@ -27,6 +27,5 @@ export const SYNTH_PARAM_LABELS: Record<SynthParam, string> = {
   release: "Relâchement",
   brightness: "Brillance",
   drums: "Volume batterie",
+  metronome: "Volume métronome",
 };
-
-export const SYNTH_PARAMS = Object.keys(SYNTH_PARAM_LABELS) as SynthParam[];

@@ -26,11 +26,13 @@ pub enum DrumSound {
     Clave,
     Shaker,
     Tambourine,
+    PedalHat,
+    TightSnare,
 }
 
 impl DrumSound {
     /// Every sound, in the order of the sequencer tracks.
-    pub const ALL: [DrumSound; 16] = [
+    pub const ALL: [DrumSound; 18] = [
         DrumSound::Kick,
         DrumSound::Kick808,
         DrumSound::Snare,
@@ -47,6 +49,8 @@ impl DrumSound {
         DrumSound::Clave,
         DrumSound::Shaker,
         DrumSound::Tambourine,
+        DrumSound::PedalHat,
+        DrumSound::TightSnare,
     ];
 
     pub fn index(self) -> usize {
@@ -64,15 +68,9 @@ struct Tone {
     gain: f32,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum NoiseFilter {
-    HighPass,
-    BandPass,
-}
-
 #[derive(Clone, Copy)]
+/// Band-passed white noise.
 struct Noise {
-    filter: NoiseFilter,
     cutoff: f32,
     attack: f32,
     decay: f32,
@@ -81,10 +79,70 @@ struct Noise {
     bursts: u8,
 }
 
+/// Detuned square waves at the TR-808 cymbal ratios, band-passed: hats and cymbals.
+#[derive(Clone, Copy)]
+struct Metal {
+    cutoff: f32,
+    decay: f32,
+    gain: f32,
+}
+
+const METAL_FREQUENCIES: [f32; 6] = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
+/// Wide enough for noise to sound full, narrow enough to keep its color.
+const FILTER_Q: f32 = 0.8;
+
+/// Band-pass state variable filter (Simper's trapezoidal form): unity gain at the
+/// cutoff, stable and truly band-limited up to Nyquist.
+#[derive(Clone, Copy)]
+struct BandPass {
+    a1: f32,
+    a2: f32,
+    a3: f32,
+    k: f32,
+    ic1: f32,
+    ic2: f32,
+}
+
+impl BandPass {
+    const IDLE: Self = Self {
+        a1: 0.0,
+        a2: 0.0,
+        a3: 0.0,
+        k: 0.0,
+        ic1: 0.0,
+        ic2: 0.0,
+    };
+
+    fn new(cutoff: f32, sample_rate: f32) -> Self {
+        let g = (std::f32::consts::PI * cutoff.min(sample_rate * 0.45) / sample_rate).tan();
+        let k = 1.0 / FILTER_Q;
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        Self {
+            a1,
+            a2,
+            a3: g * a2,
+            k,
+            ic1: 0.0,
+            ic2: 0.0,
+        }
+    }
+
+    fn process(&mut self, input: f32) -> f32 {
+        let v3 = input - self.ic2;
+        let v1 = self.a1 * self.ic1 + self.a2 * v3;
+        let v2 = self.ic2 + self.a2 * self.ic1 + self.a3 * v3;
+        self.ic1 = 2.0 * v1 - self.ic1;
+        self.ic2 = 2.0 * v2 - self.ic2;
+        self.k * v1
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Recipe {
     tones: [Option<Tone>; 2],
     noise: Option<Noise>,
+    metal: Option<Metal>,
     /// Soft saturation, for metallic sounds.
     drive: f32,
 }
@@ -99,9 +157,16 @@ const fn tone(start: f32, end: f32, sweep: f32, decay: f32, gain: f32) -> Option
     })
 }
 
-const fn noise(filter: NoiseFilter, cutoff: f32, decay: f32, gain: f32) -> Option<Noise> {
+const fn metal(cutoff: f32, decay: f32, gain: f32) -> Option<Metal> {
+    Some(Metal {
+        cutoff,
+        decay,
+        gain,
+    })
+}
+
+const fn noise(cutoff: f32, decay: f32, gain: f32) -> Option<Noise> {
     Some(Noise {
-        filter,
         cutoff,
         attack: 0.0,
         decay,
@@ -111,72 +176,130 @@ const fn noise(filter: NoiseFilter, cutoff: f32, decay: f32, gain: f32) -> Optio
 }
 
 fn recipe(sound: DrumSound) -> Recipe {
-    use NoiseFilter::{BandPass, HighPass};
-    let (tones, noise, drive) = match sound {
+    let (tones, noise, metal, drive) = match sound {
+        // 909-like: pitch dive for the punch, a short click for the attack.
         DrumSound::Kick => (
-            [tone(160.0, 50.0, 0.03, 0.35, 1.0), None],
-            noise(HighPass, 3000.0, 0.004, 0.3),
-            1.0,
+            [tone(180.0, 52.0, 0.035, 0.22, 1.0), None],
+            noise(3000.0, 0.006, 0.3),
+            None,
+            1.6,
         ),
-        DrumSound::Kick808 => ([tone(65.0, 45.0, 0.06, 1.0, 1.0), None], None, 2.0),
+        DrumSound::Kick808 => ([tone(70.0, 48.0, 0.08, 0.9, 1.0), None], None, None, 1.8),
+        // Two drum-head modes and the snare wires.
         DrumSound::Snare => (
-            [tone(190.0, 170.0, 0.02, 0.1, 0.5), None],
-            noise(BandPass, 3000.0, 0.18, 0.8),
-            1.0,
+            [
+                tone(190.0, 175.0, 0.02, 0.12, 0.45),
+                tone(330.0, 310.0, 0.02, 0.08, 0.3),
+            ],
+            noise(4000.0, 0.16, 1.0),
+            None,
+            1.2,
+        ),
+        DrumSound::TightSnare => (
+            [
+                tone(250.0, 235.0, 0.015, 0.07, 0.4),
+                tone(420.0, 400.0, 0.015, 0.05, 0.25),
+            ],
+            noise(7000.0, 0.12, 1.0),
+            None,
+            1.4,
         ),
         DrumSound::Clap => (
             [None, None],
             Some(Noise {
-                filter: BandPass,
                 cutoff: 1200.0,
                 attack: 0.0,
-                decay: 0.2,
-                gain: 1.0,
+                decay: 0.18,
+                gain: 1.3,
                 bursts: 3,
             }),
+            None,
             1.0,
         ),
+        // Side stick: a short knock with a woody body.
         DrumSound::Rimshot => (
             [
-                tone(1700.0, 1700.0, 1.0, 0.02, 0.5),
-                tone(450.0, 450.0, 1.0, 0.03, 0.5),
+                tone(1700.0, 1700.0, 1.0, 0.015, 0.5),
+                tone(520.0, 520.0, 1.0, 0.03, 0.5),
             ],
-            noise(HighPass, 5000.0, 0.01, 0.2),
+            noise(2500.0, 0.008, 0.3),
+            None,
             1.5,
         ),
-        DrumSound::ClosedHat => ([None, None], noise(HighPass, 7000.0, 0.05, 0.6), 1.0),
-        DrumSound::OpenHat => ([None, None], noise(HighPass, 7000.0, 0.35, 0.5), 1.0),
-        DrumSound::Crash => ([None, None], noise(HighPass, 4500.0, 1.3, 0.5), 1.0),
-        DrumSound::Ride => (
-            [
-                tone(3200.0, 3200.0, 1.0, 0.8, 0.12),
-                tone(4700.0, 4700.0, 1.0, 0.6, 0.08),
-            ],
-            noise(HighPass, 6000.0, 0.8, 0.25),
+        DrumSound::ClosedHat => (
+            [None, None],
+            noise(10000.0, 0.035, 0.8),
+            metal(9500.0, 0.045, 1.6),
             1.0,
         ),
-        DrumSound::LowTom => ([tone(110.0, 80.0, 0.06, 0.4, 0.9), None], None, 1.0),
-        DrumSound::MidTom => ([tone(160.0, 120.0, 0.05, 0.35, 0.9), None], None, 1.0),
-        DrumSound::HighTom => ([tone(230.0, 170.0, 0.05, 0.3, 0.9), None], None, 1.0),
+        DrumSound::PedalHat => (
+            [None, None],
+            noise(9000.0, 0.05, 0.6),
+            metal(8000.0, 0.07, 1.6),
+            1.0,
+        ),
+        DrumSound::OpenHat => (
+            [None, None],
+            noise(10000.0, 0.25, 0.7),
+            metal(9000.0, 0.26, 1.4),
+            1.0,
+        ),
+        DrumSound::Crash => (
+            [None, None],
+            noise(8000.0, 1.0, 0.8),
+            metal(7000.0, 1.2, 1.4),
+            1.0,
+        ),
+        DrumSound::Ride => (
+            [tone(3300.0, 3300.0, 1.0, 0.6, 0.08), None],
+            noise(9000.0, 0.5, 0.3),
+            metal(5500.0, 0.9, 1.5),
+            1.0,
+        ),
+        // Toms: a tuned head with a little stick noise.
+        DrumSound::LowTom => (
+            [tone(105.0, 78.0, 0.06, 0.3, 1.0), None],
+            noise(1000.0, 0.01, 0.15),
+            None,
+            1.2,
+        ),
+        DrumSound::MidTom => (
+            [tone(150.0, 112.0, 0.05, 0.26, 1.0), None],
+            noise(1200.0, 0.01, 0.15),
+            None,
+            1.2,
+        ),
+        DrumSound::HighTom => (
+            [tone(210.0, 158.0, 0.05, 0.22, 1.0), None],
+            noise(1500.0, 0.01, 0.15),
+            None,
+            1.2,
+        ),
         DrumSound::Cowbell => (
             [
-                tone(540.0, 540.0, 1.0, 0.3, 0.5),
-                tone(800.0, 800.0, 1.0, 0.3, 0.5),
+                tone(540.0, 540.0, 1.0, 0.15, 0.5),
+                tone(800.0, 800.0, 1.0, 0.15, 0.5),
             ],
+            None,
             None,
             3.0,
         ),
-        DrumSound::Clave => ([tone(2500.0, 2500.0, 1.0, 0.03, 0.8), None], None, 1.0),
+        DrumSound::Clave => (
+            [tone(2500.0, 2500.0, 1.0, 0.03, 0.8), None],
+            None,
+            None,
+            1.0,
+        ),
         DrumSound::Shaker => (
             [None, None],
             Some(Noise {
-                filter: BandPass,
                 cutoff: 6000.0,
                 attack: 0.01,
-                decay: 0.08,
-                gain: 0.6,
+                decay: 0.07,
+                gain: 1.2,
                 bursts: 1,
             }),
+            None,
             1.0,
         ),
         DrumSound::Tambourine => (
@@ -184,13 +307,15 @@ fn recipe(sound: DrumSound) -> Recipe {
                 tone(4000.0, 4000.0, 1.0, 0.2, 0.08),
                 tone(6100.0, 6100.0, 1.0, 0.2, 0.06),
             ],
-            noise(HighPass, 8000.0, 0.25, 0.5),
+            noise(10000.0, 0.18, 0.8),
+            None,
             1.0,
         ),
     };
     Recipe {
         tones,
         noise,
+        metal,
         drive,
     }
 }
@@ -206,9 +331,9 @@ struct DrumVoice {
     gain: f32,
     started_at: u64,
     choke: f32,
-    /// State variable filter memory.
-    low: f32,
-    band: f32,
+    noise_filter: BandPass,
+    metal_phases: [f32; 6],
+    metal_filter: BandPass,
 }
 
 impl DrumVoice {
@@ -217,6 +342,7 @@ impl DrumVoice {
         recipe: Recipe {
             tones: [None, None],
             noise: None,
+            metal: None,
             drive: 1.0,
         },
         active: false,
@@ -225,8 +351,9 @@ impl DrumVoice {
         gain: 0.0,
         started_at: 0,
         choke: 1.0,
-        low: 0.0,
-        band: 0.0,
+        noise_filter: BandPass::IDLE,
+        metal_phases: [0.0; 6],
+        metal_filter: BandPass::IDLE,
     };
 }
 
@@ -254,19 +381,23 @@ impl DrumKit {
         self.start_voice(sound, recipe(sound), velocity);
     }
 
-    /// Metronome tick, higher on the first beat of a bar.
-    pub fn click(&mut self, accent: bool) {
+    /// Metronome tick, higher on the first beat of a bar; `volume` is 0..=1.
+    pub fn click(&mut self, accent: bool, volume: f32) {
         let frequency = if accent { 2_000.0 } else { 1_500.0 };
         let click = Recipe {
             tones: [tone(frequency, frequency, 1.0, 0.015, 0.6), None],
             noise: None,
+            metal: None,
             drive: 1.0,
         };
-        self.start_voice(DrumSound::Clave, click, if accent { 127 } else { 90 });
+        let velocity = if accent { 127.0 } else { 90.0 } * volume.clamp(0.0, 1.0);
+        if velocity >= 1.0 {
+            self.start_voice(DrumSound::Clave, click, velocity as u8);
+        }
     }
 
     fn start_voice(&mut self, sound: DrumSound, recipe: Recipe, velocity: u8) {
-        if sound == DrumSound::ClosedHat {
+        if matches!(sound, DrumSound::ClosedHat | DrumSound::PedalHat) {
             for voice in self
                 .voices
                 .iter_mut()
@@ -285,8 +416,15 @@ impl DrumKit {
                     .unwrap_or(0)
             });
         self.hit_counter += 1;
+        let filter = |cutoff: Option<f32>| {
+            cutoff.map_or(BandPass::IDLE, |cutoff| {
+                BandPass::new(cutoff, self.sample_rate)
+            })
+        };
         self.voices[index] = DrumVoice {
             sound,
+            noise_filter: filter(recipe.noise.map(|noise| noise.cutoff)),
+            metal_filter: filter(recipe.metal.map(|metal| metal.cutoff)),
             recipe,
             active: true,
             gain: (f32::from(velocity) / 127.0).powf(1.2),
@@ -337,22 +475,22 @@ impl DrumKit {
                     self.noise_seed ^= self.noise_seed >> 17;
                     self.noise_seed ^= self.noise_seed << 5;
                     let white = self.noise_seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
-                    // Chamberlin state variable filter.
-                    let f = 2.0 * (std::f32::consts::PI * noise.cutoff * step).sin().min(0.99);
-                    let q = 1.0;
-                    voice.low += f * voice.band;
-                    let high = white - voice.low - q * voice.band;
-                    voice.band += f * high;
-                    let filtered = match noise.filter {
-                        NoiseFilter::HighPass => high,
-                        NoiseFilter::BandPass => voice.band,
-                    };
-                    value += filtered * envelope * noise.gain;
+                    value += voice.noise_filter.process(white) * envelope * noise.gain;
                     level = level.max(if t < last_burst.max(noise.attack) {
                         1.0
                     } else {
                         envelope
                     });
+                }
+                if let Some(metal) = voice.recipe.metal {
+                    let mut squares = 0.0;
+                    for (phase, frequency) in voice.metal_phases.iter_mut().zip(METAL_FREQUENCIES) {
+                        squares += if *phase < 0.5 { 1.0 } else { -1.0 };
+                        *phase = (*phase + frequency * step).fract();
+                    }
+                    let envelope = (-t / metal.decay).exp();
+                    value += voice.metal_filter.process(squares / 6.0) * envelope * metal.gain;
+                    level = level.max(envelope);
                 }
                 if voice.recipe.drive > 1.0 {
                     value = (value * voice.recipe.drive).tanh();
@@ -410,6 +548,24 @@ mod tests {
             render(&mut kit, 12.0);
             assert_eq!(kit.active_count(), 0, "{sound:?} never stops");
         }
+    }
+
+    #[test]
+    fn band_pass_keeps_the_cutoff_and_cuts_far_frequencies() {
+        let gain = |frequency: f32| {
+            let mut filter = BandPass::new(1_000.0, RATE);
+            let mut peak: f32 = 0.0;
+            for i in 0..48_000 {
+                let output = filter.process((TAU * frequency * i as f32 / RATE).sin());
+                if i > 24_000 {
+                    peak = peak.max(output.abs());
+                }
+            }
+            peak
+        };
+        assert!((gain(1_000.0) - 1.0).abs() < 0.05);
+        assert!(gain(20_000.0) < 0.1);
+        assert!(gain(50.0) < 0.1);
     }
 
     #[test]

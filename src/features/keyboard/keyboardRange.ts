@@ -1,7 +1,5 @@
 import type { KeyboardSettings } from "@src/features/app/appState";
 
-export const KEYBOARD_SIZES = [25, 37, 49, 61, 88];
-
 const FULL_PIANO_KEYS = 88;
 const FULL_PIANO_LOW_NOTE = 21;
 const HIGHEST_NOTE = 127;

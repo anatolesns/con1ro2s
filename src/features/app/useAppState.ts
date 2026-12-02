@@ -13,7 +13,7 @@ export type AppStatus =
   | { status: "ready"; connectedInput: string | null; audioError: string | null };
 
 function hydrateStores({ keyboard, synth, mappings, sequencer }: Settings) {
-  useKeyboardStore.setState(keyboard);
+  useKeyboardStore.getState().restore(keyboard);
   useSequencerStore.setState(patternFromSettings(sequencer));
   useSynthStore.setState({ params: synth });
   useControlStore.setState({ mappings });

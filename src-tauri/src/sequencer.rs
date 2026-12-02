@@ -2,15 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::drums::DrumSound;
 
-pub const MAX_STEPS: usize = 64;
-pub const STEPS_PER_BAR: usize = 16;
+/// 4 bars of 7 beats fit.
+pub const MAX_STEPS: usize = 128;
 const STEPS_PER_BEAT: usize = 4;
+const MIN_BEATS_PER_BAR: u8 = 2;
+const MAX_BEATS_PER_BAR: u8 = 7;
 const TRACKS: usize = DrumSound::ALL.len();
 pub const MIN_BPM: f32 = 40.0;
 pub const MAX_BPM: f32 = 240.0;
-/// Share of a pair of 16ths given to the first one: 0.5 is straight, 0.75 is a hard shuffle.
-pub const MIN_SWING: f32 = 0.5;
-pub const MAX_SWING: f32 = 0.75;
 /// Taps further apart than this start a new measure.
 const TAP_TIMEOUT_SECONDS: f64 = 2.0;
 const TAPS_AVERAGED: usize = 5;
@@ -41,11 +40,11 @@ pub enum SequencerCommand {
     SetTempo {
         bpm: f32,
     },
-    SetSwing {
-        swing: f32,
-    },
     SetLength {
         steps: u8,
+    },
+    SetBeatsPerBar {
+        beats: u8,
     },
     SetMetronome {
         enabled: bool,
@@ -53,6 +52,11 @@ pub enum SequencerCommand {
     SetMuted {
         sound: DrumSound,
         muted: bool,
+    },
+    /// Shows or hides a track in the grid; tracks with steps are always shown.
+    SetShown {
+        sound: DrumSound,
+        shown: bool,
     },
     Clear,
 }
@@ -76,6 +80,7 @@ impl SequencerCommand {
             SequencerCommand::SetStep { .. }
                 | SequencerCommand::SetLength { .. }
                 | SequencerCommand::SetMuted { .. }
+                | SequencerCommand::SetShown { .. }
                 | SequencerCommand::Clear
         )
     }
@@ -115,7 +120,6 @@ pub enum SequencerEvent {
         recording: bool,
         metronome: bool,
         bpm: f32,
-        swing: f32,
     },
 }
 
@@ -125,6 +129,9 @@ pub struct SequencerTrack {
     pub sound: DrumSound,
     #[serde(default)]
     pub muted: bool,
+    /// Listed in the grid even when empty.
+    #[serde(default)]
+    pub shown: bool,
     /// Velocity of each step, 0 when empty.
     pub steps: Vec<u8>,
 }
@@ -133,12 +140,22 @@ pub struct SequencerTrack {
 #[serde(rename_all = "camelCase", default)]
 pub struct SequencerSettings {
     pub bpm: f32,
-    pub swing: f32,
-    /// Pattern length in steps (16ths), a whole number of bars.
+    /// Pattern length in steps (16ths): half a bar up to 4 bars.
     pub length: u8,
+    pub beats_per_bar: u8,
     pub metronome: bool,
     pub tracks: Vec<SequencerTrack>,
 }
+
+/// Tracks listed in a new pattern; the others are added when needed.
+const ESSENTIAL_SOUNDS: [DrumSound; 6] = [
+    DrumSound::Kick,
+    DrumSound::Snare,
+    DrumSound::ClosedHat,
+    DrumSound::OpenHat,
+    DrumSound::Clap,
+    DrumSound::Crash,
+];
 
 impl Default for SequencerSettings {
     /// A basic rock beat, so that pressing play does something.
@@ -151,6 +168,7 @@ impl Default for SequencerSettings {
             SequencerTrack {
                 sound,
                 muted: false,
+                shown: ESSENTIAL_SOUNDS.contains(&sound),
                 steps,
             }
         };
@@ -177,8 +195,8 @@ impl Default for SequencerSettings {
             .collect();
         Self {
             bpm: 110.0,
-            swing: MIN_SWING,
-            length: STEPS_PER_BAR as u8,
+            length: 16,
+            beats_per_bar: 4,
             metronome: false,
             tracks,
         }
@@ -186,8 +204,11 @@ impl Default for SequencerSettings {
 }
 
 fn clamp_length(steps: u8) -> usize {
-    let bars = (usize::from(steps) + STEPS_PER_BAR / 2) / STEPS_PER_BAR;
-    bars.clamp(1, MAX_STEPS / STEPS_PER_BAR) * STEPS_PER_BAR
+    usize::from(steps).clamp(1, MAX_STEPS)
+}
+
+fn clamp_beats(beats: u8) -> u8 {
+    beats.clamp(MIN_BEATS_PER_BAR, MAX_BEATS_PER_BAR)
 }
 
 impl SequencerSettings {
@@ -198,6 +219,7 @@ impl SequencerSettings {
                 self.tracks.push(SequencerTrack {
                     sound,
                     muted: false,
+                    shown: false,
                     steps: Vec::new(),
                 });
                 self.tracks.len() - 1
@@ -206,6 +228,13 @@ impl SequencerSettings {
         let track = &mut self.tracks[index];
         track.steps.resize(MAX_STEPS, 0);
         track
+    }
+
+    /// Lists the essential tracks in the grid, keeping the others as they are.
+    pub fn show_essential_tracks(&mut self) {
+        for sound in ESSENTIAL_SOUNDS {
+            self.track_mut(sound).shown = true;
+        }
     }
 
     pub fn apply(&mut self, command: &SequencerCommand) {
@@ -220,8 +249,9 @@ impl SequencerSettings {
                 }
             }
             SequencerCommand::SetTempo { bpm } => self.bpm = bpm.clamp(MIN_BPM, MAX_BPM),
-            SequencerCommand::SetSwing { swing } => self.swing = swing.clamp(MIN_SWING, MAX_SWING),
             SequencerCommand::SetLength { steps } => self.length = clamp_length(steps) as u8,
+            SequencerCommand::SetBeatsPerBar { beats } => self.beats_per_bar = clamp_beats(beats),
+            SequencerCommand::SetShown { sound, shown } => self.track_mut(sound).shown = shown,
             SequencerCommand::SetMetronome { enabled } => self.metronome = enabled,
             SequencerCommand::SetMuted { sound, muted } => self.track_mut(sound).muted = muted,
             SequencerCommand::Clear => {
@@ -276,8 +306,8 @@ pub struct Sequencer {
     /// Set when a hit was recorded ahead of the playhead, so it does not sound twice.
     skip_next: [bool; TRACKS],
     length: usize,
+    beats_per_bar: u8,
     bpm: f32,
-    swing: f32,
     metronome: bool,
     playing: bool,
     recording: bool,
@@ -305,8 +335,8 @@ impl Sequencer {
             muted,
             skip_next: [false; TRACKS],
             length: clamp_length(settings.length),
+            beats_per_bar: clamp_beats(settings.beats_per_bar),
             bpm: settings.bpm.clamp(MIN_BPM, MAX_BPM),
-            swing: settings.swing.clamp(MIN_SWING, MAX_SWING),
             metronome: settings.metronome,
             playing: false,
             recording: false,
@@ -355,8 +385,9 @@ impl Sequencer {
                 }
             }
             SequencerCommand::SetTempo { bpm } => self.bpm = bpm.clamp(MIN_BPM, MAX_BPM),
-            SequencerCommand::SetSwing { swing } => self.swing = swing.clamp(MIN_SWING, MAX_SWING),
             SequencerCommand::SetLength { steps } => self.length = clamp_length(steps),
+            SequencerCommand::SetBeatsPerBar { beats } => self.beats_per_bar = clamp_beats(beats),
+            SequencerCommand::SetShown { .. } => {}
             SequencerCommand::SetMetronome { enabled } => self.metronome = enabled,
             SequencerCommand::SetMuted { sound, muted } => self.muted[sound.index()] = muted,
             SequencerCommand::Clear => self.steps = [[0; MAX_STEPS]; TRACKS],
@@ -367,7 +398,6 @@ impl Sequencer {
                 recording: self.recording,
                 metronome: self.metronome,
                 bpm: self.bpm,
-                swing: self.swing,
             });
         }
     }
@@ -404,19 +434,14 @@ impl Sequencer {
         self.skip_next = [false; TRACKS];
         if self.metronome && step.is_multiple_of(STEPS_PER_BEAT) {
             emit(SequencerEvent::Click {
-                accent: step.is_multiple_of(STEPS_PER_BAR),
+                accent: step.is_multiple_of(usize::from(self.beats_per_bar) * STEPS_PER_BEAT),
             });
         }
         emit(SequencerEvent::Position {
             step: Some(step as u8),
         });
-        let pair = 30.0 / f64::from(self.bpm) * self.sample_rate;
-        let swing = f64::from(self.swing);
-        self.interval = if step.is_multiple_of(2) {
-            pair * swing
-        } else {
-            pair * (1.0 - swing)
-        };
+        // A 16th note.
+        self.interval = 15.0 / f64::from(self.bpm) * self.sample_rate;
         self.until_next += self.interval;
     }
 
@@ -528,20 +553,6 @@ mod tests {
         let small = run(&mut playing(&pattern), STEP * 20, 64);
         let large = run(&mut playing(&pattern), STEP * 20, 4096);
         assert_eq!(hits(&small), hits(&large));
-    }
-
-    #[test]
-    fn swing_delays_offbeat_steps() {
-        let mut pattern = settings(&[(DrumSound::ClosedHat, 1), (DrumSound::ClosedHat, 2)]);
-        pattern.swing = 0.625;
-        let events = run(&mut playing(&pattern), STEP * 3, 256);
-        assert_eq!(
-            hits(&events),
-            vec![
-                (7_500, DrumSound::ClosedHat),
-                (2 * STEP, DrumSound::ClosedHat)
-            ]
-        );
     }
 
     #[test]
@@ -691,8 +702,7 @@ mod tests {
                 playing: true,
                 recording: true,
                 metronome: false,
-                bpm: 120.0,
-                swing: 0.5
+                bpm: 120.0
             }
         );
     }
@@ -733,16 +743,16 @@ mod tests {
     fn settings_apply_commands_and_clamp_values() {
         let mut settings = SequencerSettings::default();
         settings.apply(&SequencerCommand::SetTempo { bpm: 999.0 });
-        settings.apply(&SequencerCommand::SetSwing { swing: 0.1 });
-        settings.apply(&SequencerCommand::SetLength { steps: 40 });
+        settings.apply(&SequencerCommand::SetLength { steps: 200 });
+        settings.apply(&SequencerCommand::SetBeatsPerBar { beats: 9 });
         settings.apply(&SequencerCommand::SetStep {
             sound: DrumSound::Cowbell,
             step: 63,
             velocity: 200,
         });
         assert_eq!(settings.bpm, MAX_BPM);
-        assert_eq!(settings.swing, MIN_SWING);
-        assert_eq!(settings.length, 48);
+        assert_eq!(settings.length, MAX_STEPS as u8);
+        assert_eq!(settings.beats_per_bar, MAX_BEATS_PER_BAR);
         let cowbell = settings
             .tracks
             .iter()
@@ -756,6 +766,59 @@ mod tests {
                 .iter()
                 .all(|track| track.steps.iter().all(|&v| v == 0))
         );
+    }
+
+    #[test]
+    fn accents_the_first_beat_of_each_bar_in_three_four() {
+        let mut pattern = settings(&[]);
+        pattern.metronome = true;
+        pattern.beats_per_bar = 3;
+        pattern.length = 24;
+        let events = run(&mut playing(&pattern), STEP * 24 + 1, 1024);
+        let clicks: Vec<_> = events
+            .iter()
+            .filter_map(|&(time, event)| match event {
+                SequencerEvent::Click { accent } => Some((time / STEP, accent)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            clicks,
+            vec![
+                (0, true),
+                (4, false),
+                (8, false),
+                (12, true),
+                (16, false),
+                (20, false),
+                (24, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn half_bar_patterns_loop_after_eight_steps() {
+        let mut pattern = settings(&[(DrumSound::Kick, 0)]);
+        pattern.length = 8;
+        let events = run(&mut playing(&pattern), STEP * 8 + 1, 512);
+        assert_eq!(
+            hits(&events),
+            vec![(0, DrumSound::Kick), (8 * STEP, DrumSound::Kick)]
+        );
+    }
+
+    #[test]
+    fn new_patterns_show_only_the_essential_tracks() {
+        let settings = SequencerSettings::default();
+        let shown: Vec<_> = settings
+            .tracks
+            .iter()
+            .filter(|track| track.shown)
+            .map(|track| track.sound)
+            .collect();
+        let mut essential = ESSENTIAL_SOUNDS.to_vec();
+        essential.sort_by_key(|sound| sound.index());
+        assert_eq!(shown, essential);
     }
 
     #[test]

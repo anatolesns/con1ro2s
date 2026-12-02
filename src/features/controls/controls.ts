@@ -5,9 +5,7 @@ import type {
   Mapping,
   SequencerAction,
 } from "@src/features/app/appState";
-import { noteName } from "@src/features/keyboard/keyLayout";
 import type { MidiEvent } from "@src/features/midi/midiEvent";
-import { SYNTH_PARAM_LABELS, SYNTH_PARAMS } from "@src/features/synth/synthParams";
 
 export function sourceKey(source: ControlSource) {
   return source.kind === "note"
@@ -36,34 +34,6 @@ export function eventControl(event: MidiEvent): { key: string; value: number } |
   }
 }
 
-/** Source learned from an event: a control change, or a pressed note (pads). */
-export function learnedSource(event: MidiEvent): ControlSource | null {
-  if (event.type === "controlChange")
-    return { kind: "controlChange", channel: event.channel, controller: event.controller };
-  if (event.type === "noteOn") return { kind: "note", channel: event.channel, note: event.note };
-  return null;
-}
-
-export function describeSource(source: ControlSource | null) {
-  if (!source) return "—";
-  const channel = `canal ${source.channel + 1}`;
-  return source.kind === "note"
-    ? `Note ${source.note} (${noteName(source.note)}) · ${channel}`
-    : `CC ${source.controller} · ${channel}`;
-}
-
-/** Gives `source` to the mapping `id`, and takes it from any other mapping using it. */
-export function assignSource(mappings: Mapping[], id: string, source: ControlSource): Mapping[] {
-  const key = sourceKey(source);
-  return mappings.map((mapping) => {
-    if (mapping.id === id) return { ...mapping, source };
-    if (mapping.source && sourceKey(mapping.source) === key) return { ...mapping, source: null };
-    return mapping;
-  });
-}
-
-export const NO_TARGET = "none";
-
 export const DRUM_SOUND_LABELS: Record<DrumSound, string> = {
   kick: "Grosse caisse",
   kick808: "Grosse caisse 808",
@@ -81,6 +51,8 @@ export const DRUM_SOUND_LABELS: Record<DrumSound, string> = {
   clave: "Claves",
   shaker: "Shaker",
   tambourine: "Tambourin",
+  pedalHat: "Charleston pédale",
+  tightSnare: "Caisse claire sèche",
 };
 
 export const SEQUENCER_ACTION_LABELS: Record<SequencerAction, string> = {
@@ -88,54 +60,12 @@ export const SEQUENCER_ACTION_LABELS: Record<SequencerAction, string> = {
   record: "Enregistrement",
   metronome: "Métronome",
   tapTempo: "Tap tempo",
-  tempo: "Tempo (potard)",
-  swing: "Swing (potard)",
+  tempo: "Tempo",
 };
 
-export type TargetOption = { value: string; label: string; target: ControlTarget | null };
-
-export const TARGET_GROUPS: { label: string; options: TargetOption[] }[] = [
-  {
-    label: "Notes",
-    options: [{ value: NO_TARGET, label: "Jouer normalement", target: null }],
-  },
-  {
-    label: "Batterie",
-    options: (Object.keys(DRUM_SOUND_LABELS) as DrumSound[]).map((sound) => ({
-      value: `drum:${sound}`,
-      label: DRUM_SOUND_LABELS[sound],
-      target: { kind: "drum", sound },
-    })),
-  },
-  {
-    label: "Séquenceur",
-    options: (Object.keys(SEQUENCER_ACTION_LABELS) as SequencerAction[]).map((action) => ({
-      value: `sequencer:${action}`,
-      label: SEQUENCER_ACTION_LABELS[action],
-      target: { kind: "sequencer", action },
-    })),
-  },
-  {
-    label: "Synthé",
-    options: SYNTH_PARAMS.map((param) => ({
-      value: `param:${param}`,
-      label: SYNTH_PARAM_LABELS[param],
-      target: { kind: "param", param },
-    })),
-  },
-  {
-    label: "Actions",
-    options: [
-      { value: "sustain", label: "Sustain (maintenu)", target: { kind: "sustain" } },
-      { value: "allNotesOff", label: "Couper toutes les notes", target: { kind: "allNotesOff" } },
-    ],
-  },
-];
-
-export const TARGET_OPTIONS = TARGET_GROUPS.flatMap((group) => group.options);
-
-export function targetValue(target: ControlTarget | null) {
-  if (!target) return NO_TARGET;
+/** Stable key of an action, to compare targets. */
+export function targetKey(target: ControlTarget | null) {
+  if (!target) return "none";
   switch (target.kind) {
     case "param":
       return `param:${target.param}`;
@@ -146,4 +76,23 @@ export function targetValue(target: ControlTarget | null) {
     default:
       return target.kind;
   }
+}
+
+/** Sets the action of the control sending `source`, adding its mapping when missing. */
+export function withTarget(
+  mappings: Mapping[],
+  control: { id: string; label: string; source: ControlSource },
+  target: ControlTarget | null,
+): Mapping[] {
+  const key = sourceKey(control.source);
+  const index = mappings.findIndex(
+    (mapping) => mapping.source !== null && sourceKey(mapping.source) === key,
+  );
+  if (index >= 0)
+    return mappings.map((mapping, current) =>
+      current === index ? { ...mapping, target } : mapping,
+    );
+  const idTaken = mappings.some((mapping) => mapping.id === control.id);
+  const id = idTaken ? `${control.id}-${key}` : control.id;
+  return [...mappings, { id, label: control.label, source: control.source, target }];
 }

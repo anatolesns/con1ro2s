@@ -1,16 +1,30 @@
 import { useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { cn } from "@src/lib/utils";
+import { AddTrackButton } from "@src/features/sequencer/AddTrackButton";
 import {
   DRUM_SOUNDS,
-  STEPS_PER_BAR,
+  gridLines,
+  isTrackShown,
   STEPS_PER_BEAT,
+  stepsPerBar,
 } from "@src/features/sequencer/sequencerPattern";
 import { TrackRow } from "@src/features/sequencer/TrackRow";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
 
+/** Every bar of the pattern at once, wrapped bar by bar to fit the width. */
 export function StepGrid() {
-  const page = useSequencerStore((state) => state.page);
+  const length = useSequencerStore((state) => state.length);
+  const beatsPerBar = useSequencerStore((state) => state.beatsPerBar);
+  const sounds = useSequencerStore(
+    useShallow((state) =>
+      DRUM_SOUNDS.filter((sound) => isTrackShown(state.tracks[sound], state.length)),
+    ),
+  );
   const stopPaint = useSequencerStore((state) => state.stopPaint);
+  const lines = gridLines(length, beatsPerBar);
+  const columns = lines[0].count;
+  const barSteps = stepsPerBar(beatsPerBar);
 
   // Painting ends wherever the mouse button is released.
   useEffect(() => {
@@ -19,28 +33,39 @@ export function StepGrid() {
   }, [stopPaint]);
 
   return (
-    <div
-      className="grid touch-none items-center gap-[3px] select-none"
-      style={{ gridTemplateColumns: `8.5rem 1.75rem repeat(${STEPS_PER_BAR}, minmax(0, 1fr))` }}
-    >
-      <span />
-      <span />
-      {Array.from({ length: STEPS_PER_BAR }, (_, offset) => (
-        <span
-          key={offset}
-          className={cn(
-            "text-center text-[10px] tabular-nums",
-            offset % STEPS_PER_BEAT === 0 ? "text-foreground" : "text-muted-foreground/60",
-          )}
+    <div className="flex flex-col gap-4">
+      {lines.map((line) => (
+        <div
+          key={line.start}
+          className="grid touch-none items-center gap-[3px] select-none"
+          style={{ gridTemplateColumns: `8.5rem 1.75rem repeat(${columns}, minmax(0, 1fr))` }}
         >
-          {offset % STEPS_PER_BEAT === 0
-            ? `${page + 1}.${offset / STEPS_PER_BEAT + 1}`
-            : offset + 1}
-        </span>
+          <span />
+          <span />
+          {Array.from({ length: line.count }, (_, offset) => {
+            const step = line.start + offset;
+            const inBar = step % barSteps;
+            const beatStart = inBar % STEPS_PER_BEAT === 0;
+            return (
+              <span
+                key={step}
+                className={cn(
+                  "text-center text-[10px] tabular-nums",
+                  beatStart ? "text-foreground" : "text-muted-foreground/60",
+                )}
+              >
+                {beatStart
+                  ? `${Math.floor(step / barSteps) + 1}.${inBar / STEPS_PER_BEAT + 1}`
+                  : inBar + 1}
+              </span>
+            );
+          })}
+          {sounds.map((sound) => (
+            <TrackRow key={sound} sound={sound} start={line.start} count={line.count} />
+          ))}
+        </div>
       ))}
-      {DRUM_SOUNDS.map((sound) => (
-        <TrackRow key={sound} sound={sound} />
-      ))}
+      <AddTrackButton />
     </div>
   );
 }

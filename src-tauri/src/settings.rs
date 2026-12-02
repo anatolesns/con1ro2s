@@ -15,7 +15,8 @@ use crate::{
 
 /// Bumped when new defaults must be merged into older settings files.
 /// 1: pads play drums. 2: buttons and knobs drive the sequencer.
-const SETTINGS_VERSION: u32 = 2;
+/// 3: the sequencer lists only some tracks.
+const SETTINGS_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -24,6 +25,8 @@ pub struct KeyboardSettings {
     pub low_note: u8,
     /// Shift the displayed range by octaves when a note falls outside of it.
     pub follow_octave: bool,
+    /// The on-screen keyboard can be hidden to save space.
+    pub visible: bool,
 }
 
 impl Default for KeyboardSettings {
@@ -32,6 +35,7 @@ impl Default for KeyboardSettings {
             key_count: 25,
             low_note: 48,
             follow_octave: true,
+            visible: true,
         }
     }
 }
@@ -65,8 +69,11 @@ impl Default for Settings {
 
 impl Settings {
     fn upgrade(mut self) -> Self {
-        if self.version < SETTINGS_VERSION {
+        if self.version < 2 {
             fill_free_controls(&mut self.mappings);
+        }
+        if self.version < 3 {
+            self.sequencer.show_essential_tracks();
         }
         self.version = SETTINGS_VERSION;
         self
@@ -169,6 +176,41 @@ mod tests {
             Some(crate::mapping::ControlTarget::AllNotesOff)
         );
         assert_eq!(settings.mappings[1].label, "Mon pad");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn older_keyboard_settings_show_the_keyboard() {
+        let keyboard: KeyboardSettings =
+            serde_json::from_str(r#"{"keyCount":25,"lowNote":60,"followOctave":true}"#).unwrap();
+        assert!(keyboard.visible);
+        assert_eq!(keyboard.low_note, 60);
+    }
+
+    #[test]
+    fn upgraded_patterns_list_the_essential_tracks() {
+        let path = temporary_path("tracks");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let old = r#"{ "version": 2, "sequencer": { "tracks": [
+            { "sound": "kick", "steps": [100] },
+            { "sound": "cowbell", "steps": [] }
+        ] } }"#;
+        fs::write(&path, old).unwrap();
+        let tracks = SettingsStore::load(Some(path.clone()))
+            .lock()
+            .sequencer
+            .tracks
+            .clone();
+        let shown = |sound| {
+            tracks
+                .iter()
+                .find(|track| track.sound == sound)
+                .unwrap()
+                .shown
+        };
+        assert!(shown(crate::drums::DrumSound::Kick));
+        assert!(shown(crate::drums::DrumSound::Snare));
+        assert!(!shown(crate::drums::DrumSound::Cowbell));
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

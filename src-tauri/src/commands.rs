@@ -8,11 +8,10 @@ use crate::{
     drums::DrumSound,
     mapping::Mapping,
     midi_input::{self, MidiConnection},
-    presets::{add_missing_pads, apply_default_drums, launchkey_mini},
+    presets::launchkey_mini,
     sequencer::SequencerCommand,
     settings::{KeyboardSettings, Settings, SettingsStore},
     synth::SynthMessage,
-    synth_params::SynthParam,
 };
 
 type Store<'a> = State<'a, Arc<SettingsStore>>;
@@ -66,18 +65,6 @@ pub fn disconnect_midi_input(
     settings.save()
 }
 
-/// Not saved, so that dragging a slider does not write the file on every step.
-#[tauri::command]
-pub fn set_synth_param(param: SynthParam, value: f32, audio: State<AudioHandle>, settings: Store) {
-    settings.lock().synth.set(param, value);
-    audio.send(SynthMessage::Param(param, value));
-}
-
-#[tauri::command]
-pub fn save_settings(settings: Store) -> Result<(), String> {
-    settings.save()
-}
-
 #[tauri::command]
 pub fn set_keyboard(keyboard: KeyboardSettings, settings: Store) -> Result<(), String> {
     settings.lock().keyboard = keyboard;
@@ -93,19 +80,6 @@ pub fn set_mappings(mappings: Vec<Mapping>, settings: Store) -> Result<(), Strin
 #[tauri::command]
 pub fn get_preset_mappings() -> Vec<Mapping> {
     launchkey_mini()
-}
-
-/// Lists every Launchkey pad and puts its default drum back, other controls are untouched.
-#[tauri::command]
-pub fn apply_default_drums_to_pads(settings: Store) -> Result<Vec<Mapping>, String> {
-    let mappings = {
-        let mut current = settings.lock();
-        add_missing_pads(&mut current.mappings);
-        apply_default_drums(&mut current.mappings, true);
-        current.mappings.clone()
-    };
-    settings.save()?;
-    Ok(mappings)
 }
 
 /// Edits the pattern or drives the transport; the audio thread keeps its own copy.

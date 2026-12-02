@@ -9,6 +9,8 @@ pub enum SynthParam {
     Release,
     Brightness,
     Drums,
+    /// Volume of the metronome clicks.
+    Metronome,
 }
 
 /// Every value is normalized to 0..=1, the synth maps it to its real range.
@@ -21,6 +23,7 @@ pub struct SynthParams {
     pub release: f32,
     pub brightness: f32,
     pub drums: f32,
+    pub metronome: f32,
 }
 
 impl Default for SynthParams {
@@ -32,6 +35,7 @@ impl Default for SynthParams {
             release: 0.5,
             brightness: 0.5,
             drums: 0.8,
+            metronome: 0.7,
         }
     }
 }
@@ -46,6 +50,7 @@ impl SynthParams {
             SynthParam::Release => self.release = value,
             SynthParam::Brightness => self.brightness = value,
             SynthParam::Drums => self.drums = value,
+            SynthParam::Metronome => self.metronome = value,
         }
     }
 }
@@ -57,7 +62,9 @@ pub fn param_seconds(param: SynthParam, value: f32) -> f32 {
         SynthParam::Attack => (0.001, 2.0),
         SynthParam::Decay => (0.2, 10.0),
         SynthParam::Release => (0.02, 4.0),
-        SynthParam::Volume | SynthParam::Brightness | SynthParam::Drums => return value,
+        SynthParam::Volume | SynthParam::Brightness | SynthParam::Drums | SynthParam::Metronome => {
+            return value;
+        }
     };
     min * (max / min).powf(value)
 }
