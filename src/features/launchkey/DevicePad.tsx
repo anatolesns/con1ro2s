@@ -3,7 +3,6 @@ import { ActionPopover } from "@src/features/launchkey/ActionPopover";
 import { shortLabel } from "@src/features/launchkey/deviceActions";
 import type { DeviceControl } from "@src/features/launchkey/launchkeyLayout";
 import { useDeviceControl, useToggleLight } from "@src/features/launchkey/useDeviceControl";
-import { fileName } from "@src/features/samples/fileName";
 import { useSampleStore } from "@src/features/samples/useSampleStore";
 
 export function DevicePad({ control }: { control: DeviceControl }) {
@@ -12,7 +11,7 @@ export function DevicePad({ control }: { control: DeviceControl }) {
   const samplePath = useSampleStore((state) =>
     target?.kind === "drum" ? state.drumSamples[target.sound] : undefined,
   );
-  const label = samplePath ? fileName(samplePath) : shortLabel(target, control.kind);
+  const label = shortLabel(target, control.kind, samplePath);
 
   return (
     <ActionPopover control={control} target={target}>

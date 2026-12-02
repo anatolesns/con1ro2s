@@ -6,6 +6,7 @@ import type {
   SequencerAction,
 } from "@src/features/app/appState";
 import type { MidiEvent } from "@src/features/midi/midiEvent";
+import { fileName } from "@src/features/samples/paths";
 
 export function sourceKey(source: ControlSource) {
   return source.kind === "note"
@@ -62,6 +63,14 @@ export const DRUM_SOUND_LABELS: Record<DrumSound, string> = {
   custom7: "Son perso 7",
   custom8: "Son perso 8",
 };
+
+/** Every sound, in the order of the Rust `DrumSound::ALL` (sequencer tracks). */
+export const DRUM_SOUNDS = Object.keys(DRUM_SOUND_LABELS) as DrumSound[];
+
+/** Name shown for a sound: its WAV file when it has one. */
+export function drumSoundLabel(sound: DrumSound, samplePath?: string) {
+  return samplePath ? fileName(samplePath) : DRUM_SOUND_LABELS[sound];
+}
 
 /** Slots for the user's WAV files, after the built-in sounds. */
 export const CUSTOM_SOUNDS: DrumSound[] = [

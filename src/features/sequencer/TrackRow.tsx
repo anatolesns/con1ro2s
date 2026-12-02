@@ -1,8 +1,7 @@
 import { XIcon } from "lucide-react";
 import type { DrumSound } from "@src/features/app/appState";
 import { cn } from "@src/lib/utils";
-import { DRUM_SOUND_LABELS, isCustomSound } from "@src/features/controls/controls";
-import { fileName } from "@src/features/samples/fileName";
+import { drumSoundLabel, isCustomSound } from "@src/features/controls/controls";
 import { useSampleStore } from "@src/features/samples/useSampleStore";
 import { StepCell } from "@src/features/sequencer/StepCell";
 import { useSequencerStore } from "@src/features/sequencer/useSequencerStore";
@@ -23,7 +22,7 @@ export function TrackRow({ sound, start, count }: TrackRowProps) {
   const clearDrumSample = useSampleStore((state) => state.clearDrumSample);
   const send = useSequencerStore((state) => state.send);
   const audition = useSequencerStore((state) => state.audition);
-  const label = samplePath ? fileName(samplePath) : DRUM_SOUND_LABELS[sound];
+  const label = drumSoundLabel(sound, samplePath);
 
   const remove = () => {
     send({ type: "setShown", sound, shown: false });

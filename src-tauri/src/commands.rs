@@ -9,7 +9,7 @@ use crate::{
     mapping::Mapping,
     midi_input::{self, MidiConnection},
     presets::launchkey_mini,
-    sample::{Sample, list_wav_files},
+    sample::{DEFAULT_ROOT_NOTE, Sample, list_wav_files},
     sequencer::SequencerCommand,
     settings::{InstrumentSettings, KeyboardSettings, Settings, SettingsStore},
     synth::SynthMessage,
@@ -134,13 +134,12 @@ pub async fn set_instrument(
     let instrument = match path {
         Some(path) => {
             let sample = Sample::load(&path)?;
-            // Middle C when the file does not say.
-            let root_note = sample.root_note.unwrap_or(60);
+            let root_note = sample.root_note.unwrap_or(DEFAULT_ROOT_NOTE);
             audio.send(SynthMessage::Instrument(Some(Arc::new(sample)), root_note));
             Some(InstrumentSettings { path, root_note })
         }
         None => {
-            audio.send(SynthMessage::Instrument(None, 60));
+            audio.send(SynthMessage::Instrument(None, DEFAULT_ROOT_NOTE));
             None
         }
     };

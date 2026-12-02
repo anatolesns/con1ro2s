@@ -1,9 +1,9 @@
+import { DRUM_SOUNDS } from "@src/features/controls/controls";
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cn } from "@src/lib/utils";
 import { AddTrackButton } from "@src/features/sequencer/AddTrackButton";
 import {
-  DRUM_SOUNDS,
   gridLines,
   isTrackShown,
   STEPS_PER_BEAT,

@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from "@src/components/ui/select";
 import { noteName } from "@src/features/keyboard/keyLayout";
-import { fileName } from "@src/features/samples/fileName";
+import { fileName } from "@src/features/samples/paths";
 import { SampleError } from "@src/features/samples/SampleError";
 import { useSampleStore } from "@src/features/samples/useSampleStore";
 

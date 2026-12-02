@@ -1,5 +1,5 @@
 import type { DrumSound, SequencerSettings } from "@src/features/app/appState";
-import { DRUM_SOUND_LABELS } from "@src/features/controls/controls";
+import { DRUM_SOUNDS } from "@src/features/controls/controls";
 
 // Mirrors src-tauri/src/sequencer.rs.
 export type SequencerCommand =
@@ -41,9 +41,6 @@ const MAX_STEPS_PER_LINE = 32;
 export const DEFAULT_VELOCITY = 100;
 /** Soft, normal and accent, cycled with a right click. */
 const VELOCITY_LEVELS = [60, 100, 127];
-
-/** Sequencer tracks, in the order of the Rust `DrumSound::ALL`. */
-export const DRUM_SOUNDS = Object.keys(DRUM_SOUND_LABELS) as DrumSound[];
 
 export type Track = { muted: boolean; shown: boolean; steps: number[] };
 

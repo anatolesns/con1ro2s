@@ -1,9 +1,9 @@
+import { DRUM_SOUNDS } from "@src/features/controls/controls";
 import { describe, expect, it } from "vitest";
 import type { SequencerSettings } from "@src/features/app/appState";
 import {
   applyCommand,
   barsOf,
-  DRUM_SOUNDS,
   gridLines,
   isTrackShown,
   lengthForBars,

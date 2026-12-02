@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { sendCommand } from "@src/lib/sendCommand";
 import type { KeyboardSettings } from "@src/features/app/appState";
 import { followNote, normalizeRange } from "@src/features/keyboard/keyboardRange";
 import { DEVICE_KEY_COUNT } from "@src/features/launchkey/launchkeyLayout";
@@ -19,9 +19,7 @@ export const useKeyboardStore = create<KeyboardStore>()((set, get) => {
   const save = () => {
     const { keyCount, lowNote, visible } = get();
     const keyboard: KeyboardSettings = { keyCount, lowNote, visible, followOctave: true };
-    invoke("set_keyboard", { keyboard }).catch((error: unknown) =>
-      console.error("Could not save keyboard settings", error),
-    );
+    sendCommand("set_keyboard", { keyboard });
   };
 
   return {

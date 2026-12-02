@@ -1,7 +1,7 @@
 import { FolderOpenIcon, XIcon } from "lucide-react";
 import { Button } from "@src/components/ui/button";
 import { SettingsRow } from "@src/features/app/SettingsRow";
-import { folderName } from "@src/features/samples/folderName";
+import { folderName } from "@src/features/samples/paths";
 import { useSampleStore } from "@src/features/samples/useSampleStore";
 
 export function SamplesFolderSetting() {

@@ -6,6 +6,9 @@ use std::{
 
 use hound::{SampleFormat, WavReader};
 
+/// Note assumed when a file does not say which one it plays: middle C.
+pub const DEFAULT_ROOT_NOTE: u8 = 60;
+
 /// A WAV file decoded to mono, peak-normalized, played at any speed.
 #[derive(Debug)]
 pub struct Sample {

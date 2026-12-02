@@ -2,8 +2,8 @@ use std::{f32::consts::TAU, sync::Arc};
 
 use crate::{
     drums::{DrumKit, DrumSound},
-    midi_event::MidiEvent,
-    sample::Sample,
+    midi_event::{MidiEvent, SUSTAIN_PEDAL},
+    sample::{DEFAULT_ROOT_NOTE, Sample},
     sequencer::SequencerCommand,
     synth_params::{SynthParam, SynthParams, param_seconds},
 };
@@ -11,7 +11,6 @@ use crate::{
 const MAX_VOICES: usize = 32;
 const SILENCE: f32 = 0.001;
 const PITCH_BEND_SEMITONES: f32 = 2.0;
-const SUSTAIN_PEDAL: u8 = 64;
 /// Headroom so that several voices do not saturate.
 const MASTER_GAIN: f32 = 0.25;
 
@@ -99,7 +98,7 @@ impl Synth {
             params,
             drums: DrumKit::new(sample_rate),
             instrument: None,
-            root_note: 60,
+            root_note: DEFAULT_ROOT_NOTE,
             attack_step: 0.0,
             decay_factor: 0.0,
             release_factor: 0.0,

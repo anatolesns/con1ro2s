@@ -1,11 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
+import { DRUM_SOUNDS } from "@src/features/controls/controls";
 import { create } from "zustand";
+import { sendCommand } from "@src/lib/sendCommand";
 import type { DrumSound } from "@src/features/app/appState";
 import {
   applyCommand,
   barsOf,
   DEFAULT_VELOCITY,
-  DRUM_SOUNDS,
   lengthForBars,
   MAX_STEPS,
   nextVelocity,
@@ -45,9 +45,7 @@ const emptyTracks = Object.fromEntries(
 export const useSequencerStore = create<SequencerStore>()((set, get) => {
   const send = (command: SequencerCommand) => {
     set((state) => applyCommand(state, command));
-    invoke("sequencer", { command }).catch((error: unknown) =>
-      console.error("Sequencer command failed", error),
-    );
+    sendCommand("sequencer", { command });
   };
 
   const setStep = (sound: DrumSound, step: number, velocity: number) => {
@@ -101,9 +99,7 @@ export const useSequencerStore = create<SequencerStore>()((set, get) => {
       send({ type: "setLength", steps: lengthForBars(bars, beats) });
     },
     audition: (sound) => {
-      invoke("play_drum", { sound, velocity: DEFAULT_VELOCITY }).catch((error: unknown) =>
-        console.error("Could not play drum", error),
-      );
+      sendCommand("play_drum", { sound, velocity: DEFAULT_VELOCITY });
     },
     receive: (event) => {
       switch (event.type) {

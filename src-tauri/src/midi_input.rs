@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter};
 use crate::{
     audio::AudioHandle,
     mapping::{MappedAction, map_event},
-    midi_event::{MidiEvent, parse_midi_message},
+    midi_event::{MidiEvent, SUSTAIN_PEDAL, parse_midi_message},
     sequencer::{SequencerCommand, TapTempo},
     settings::SettingsStore,
     synth::SynthMessage,
@@ -17,7 +17,6 @@ use crate::{
 const MIDI_CLIENT_NAME: &str = "con1ro2s";
 const MIDI_EVENT: &str = "midi";
 const SYNTH_PARAM_EVENT: &str = "synth-param";
-const SUSTAIN_PEDAL: u8 = 64;
 
 #[derive(Clone, Copy, Serialize)]
 struct MidiPayload {

@@ -1,5 +1,8 @@
 use serde::Serialize;
 
+/// Control change sent by a sustain pedal.
+pub const SUSTAIN_PEDAL: u8 = 64;
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(
     tag = "type",

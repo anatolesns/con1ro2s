@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { sendCommand } from "@src/lib/sendCommand";
 import type { DrumSound, InstrumentSettings } from "@src/features/app/appState";
 
 type SampleStore = {
@@ -49,7 +50,7 @@ export const useSampleStore = create<SampleStore>()((set, get) => ({
     const drumSamples = { ...get().drumSamples };
     delete drumSamples[sound];
     set({ drumSamples, error: null });
-    void invoke("set_drum_sample", { sound, path: null });
+    sendCommand("set_drum_sample", { sound, path: null });
   },
   chooseInstrument: async () => {
     const path = await pickWav();
@@ -65,22 +66,22 @@ export const useSampleStore = create<SampleStore>()((set, get) => ({
   },
   clearInstrument: () => {
     set({ instrument: null, error: null });
-    void invoke("set_instrument", { path: null });
+    sendCommand("set_instrument", { path: null });
   },
   setRootNote: (rootNote) => {
     const { instrument } = get();
     if (!instrument) return;
     set({ instrument: { ...instrument, rootNote } });
-    void invoke("set_instrument_root", { rootNote });
+    sendCommand("set_instrument_root", { rootNote });
   },
   chooseSamplesFolder: async () => {
     const samplesFolder = await open({ directory: true });
     if (!samplesFolder) return;
     set({ samplesFolder });
-    void invoke("set_samples_folder", { path: samplesFolder });
+    sendCommand("set_samples_folder", { path: samplesFolder });
   },
   clearSamplesFolder: () => {
     set({ samplesFolder: null });
-    void invoke("set_samples_folder", { path: null });
+    sendCommand("set_samples_folder", { path: null });
   },
 }));

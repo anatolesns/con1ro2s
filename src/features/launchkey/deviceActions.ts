@@ -6,19 +6,19 @@ import type {
   SynthParam,
 } from "@src/features/app/appState";
 import {
-  DRUM_SOUND_LABELS,
+  DRUM_SOUNDS,
+  drumSoundLabel,
   isCustomSound,
   SEQUENCER_ACTION_LABELS,
   sourceKey,
 } from "@src/features/controls/controls";
 import type { ControlKind, DeviceControl } from "@src/features/launchkey/launchkeyLayout";
-import { fileName } from "@src/features/samples/fileName";
+import { fileName } from "@src/features/samples/paths";
 import { SYNTH_PARAM_LABELS } from "@src/features/synth/synthParams";
 
 export type ActionOption = { label: string; target: ControlTarget | null };
 export type ActionGroup = { label: string; options: ActionOption[] };
 
-const DRUM_SOUNDS = Object.keys(DRUM_SOUND_LABELS) as DrumSound[];
 const PARAMS = Object.keys(SYNTH_PARAM_LABELS) as SynthParam[];
 const TRIGGERS: SequencerAction[] = ["playStop", "record", "metronome", "tapTempo"];
 
@@ -70,8 +70,7 @@ export function actionGroups(
           options: DRUM_SOUNDS.flatMap((sound) => {
             const path = drumSamples[sound];
             if (isCustomSound(sound) && !path) return [];
-            const label = path ? fileName(path) : DRUM_SOUND_LABELS[sound];
-            return [{ label, target: { kind: "drum", sound } }];
+            return [{ label: drumSoundLabel(sound, path), target: { kind: "drum", sound } }];
           }),
         },
         { label: "Séquenceur", options: sequencer(TRIGGERS) },
@@ -139,14 +138,14 @@ const SHORT_DRUMS: Record<DrumSound, string> = {
   custom8: "Perso 8",
 };
 
-/** Label printed under a control on the device view. */
-export function shortLabel(target: ControlTarget | null, kind: ControlKind) {
+/** Label printed under a control on the device view; a drum shows its WAV file, if any. */
+export function shortLabel(target: ControlTarget | null, kind: ControlKind, samplePath?: string) {
   if (!target) return kind === "pad" ? "Note" : "—";
   switch (target.kind) {
     case "param":
       return SHORT_PARAMS[target.param];
     case "drum":
-      return SHORT_DRUMS[target.sound];
+      return samplePath ? fileName(samplePath) : SHORT_DRUMS[target.sound];
     case "sequencer":
       return SHORT_SEQUENCER[target.action];
     case "sustain":

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { ControlTarget } from "@src/features/app/appState";
+import { MenuLabel } from "@src/components/MenuLabel";
 import { Button } from "@src/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@src/components/ui/popover";
 import { targetKey } from "@src/features/controls/controls";
@@ -36,19 +37,16 @@ export function ActionPopover({ control, target, children }: ActionPopoverProps)
         <p className="m-0 mb-3 text-sm font-medium">{control.label}</p>
         <div className="flex flex-col gap-3">
           {actionGroups(control.kind, drumSamples).map((group) => (
-            <div key={group.label}>
-              <p className="m-0 mb-1 text-[11px] tracking-wide text-muted-foreground uppercase">
-                {group.label}
-              </p>
+            <div key={group.label} className="flex flex-col gap-1">
+              <MenuLabel>{group.label}</MenuLabel>
               <div className="grid grid-cols-2 gap-1">
                 {group.options.map((option) => {
                   const key = targetKey(option.target);
                   return (
                     <Button
                       key={key}
-                      size="sm"
+                      size="menu"
                       variant={key === current ? "default" : "ghost"}
-                      className="h-7 justify-start px-2 text-xs transition-none"
                       onClick={() => pick(option.target)}
                     >
                       {option.label}

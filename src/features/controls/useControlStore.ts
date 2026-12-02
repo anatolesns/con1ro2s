@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import type { ControlSource, ControlTarget, Mapping } from "@src/features/app/appState";
+import { sendCommand } from "@src/lib/sendCommand";
 import { eventControl, withTarget } from "@src/features/controls/controls";
 import type { MidiEvent } from "@src/features/midi/midiEvent";
 
@@ -19,9 +20,7 @@ type ControlStore = {
 export const useControlStore = create<ControlStore>()((set, get) => {
   const saveMappings = (mappings: Mapping[]) => {
     set({ mappings });
-    invoke("set_mappings", { mappings }).catch((error: unknown) =>
-      console.error("Could not save mappings", error),
-    );
+    sendCommand("set_mappings", { mappings });
   };
 
   return {

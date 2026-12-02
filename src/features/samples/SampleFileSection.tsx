@@ -1,7 +1,8 @@
 import { FileAudioIcon, FolderOpenIcon } from "lucide-react";
+import { MenuLabel } from "@src/components/MenuLabel";
 import { Button } from "@src/components/ui/button";
 import { CUSTOM_SOUNDS } from "@src/features/controls/controls";
-import { relativeName } from "@src/features/samples/folderName";
+import { relativeName } from "@src/features/samples/paths";
 import { SampleError } from "@src/features/samples/SampleError";
 import { useSampleFiles } from "@src/features/samples/useSampleFiles";
 import { useSampleStore } from "@src/features/samples/useSampleStore";
@@ -35,7 +36,7 @@ export function SampleFileSection({ active, onAdded }: SampleFileSectionProps) {
 
   return (
     <div className="flex flex-col gap-1">
-      <p className="m-0 px-2 text-[11px] tracking-wide text-muted-foreground uppercase">Mes sons</p>
+      <MenuLabel>Mes sons</MenuLabel>
       {!freeSlot && <p className="m-0 px-2 text-xs text-muted-foreground">8 sons au maximum.</p>}
       {files.status === "noFolder" && (
         <p className="m-0 px-2 text-xs text-muted-foreground">
@@ -57,8 +58,7 @@ export function SampleFileSection({ active, onAdded }: SampleFileSectionProps) {
             <Button
               key={path}
               variant="ghost"
-              size="sm"
-              className="h-7 justify-start px-2 text-xs transition-none"
+              size="menu"
               disabled={!freeSlot || used.has(path)}
               onClick={() => add(path)}
               title={path}
@@ -69,13 +69,7 @@ export function SampleFileSection({ active, onAdded }: SampleFileSectionProps) {
           ))}
         </div>
       )}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 justify-start px-2 text-xs transition-none"
-        disabled={!freeSlot}
-        onClick={() => add()}
-      >
+      <Button variant="ghost" size="menu" disabled={!freeSlot} onClick={() => add()}>
         <FolderOpenIcon />
         Autre fichier WAV…
       </Button>
